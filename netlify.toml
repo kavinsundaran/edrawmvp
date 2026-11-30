@@ -10,7 +10,7 @@
 
 [[redirects]]
   from = "/__/auth/*"
-  to = "https://symmetric-cat-xq7xb.firebaseapp.com/__/auth/:splat"
+  to = "https://capybara-database-bbd4a.firebaseapp.com/__/auth/:splat"
   status = 200
   force = true
 
