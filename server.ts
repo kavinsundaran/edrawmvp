@@ -28,6 +28,30 @@ const isProduction =
   (process.env.NODE_ENV === 'production' || process.env.npm_lifecycle_event === 'start') &&
   fs.existsSync(distIndexHtml);
 
+// Allow the Netlify website to communicate with the Render API
+app.use((req, res, next) => {
+  const allowedOrigins = [
+    'https://capybaraed.netlify.app',
+    'https://edrawmvp.onrender.com',
+  ];
+
+  const origin = req.headers.origin;
+
+  if (origin && allowedOrigins.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+  }
+
+  res.setHeader('Vary', 'Origin');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+
+  if (req.method === 'OPTIONS') {
+    return res.sendStatus(204);
+  }
+
+  next();
+});
+
 // Support JSON payload up to 25MB for high-res textbook photo uploads & camera snapshots
 app.use(express.json({ limit: '25mb' }));
 

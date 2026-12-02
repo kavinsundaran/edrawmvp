@@ -40,5 +40,11 @@
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2"
-  }
+  },
+  "trustedDependencies": [
+    "@firebase/util",
+    "@google/genai",
+    "protobufjs",
+    "tesseract.js"
+  ]
 }

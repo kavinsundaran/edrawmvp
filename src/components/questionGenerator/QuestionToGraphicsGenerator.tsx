@@ -28,6 +28,7 @@ import { LineProblemInput, ComputedLine } from '../../types/lines';
 import { computeLineProjection } from '../../utils/linesMath';
 import { RotatingLineConstructionEngine } from '../../modules/lines/RotatingLineConstructionEngine';
 import { normalizeMasterOcrText } from '../../utils/straightLineMasterSolver';
+import { apiUrl } from '../../services/api';
 
 interface QuestionToGraphicsGeneratorProps {
   hpColor: string;
@@ -452,7 +453,7 @@ export const QuestionToGraphicsGenerator: React.FC<QuestionToGraphicsGeneratorPr
       setImagePreview(base64);
 
       try {
-        const res = await fetch('/api/scan-question', {
+        const res = await fetch(apiUrl('/api/scan-question'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({

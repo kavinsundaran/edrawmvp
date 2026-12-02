@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useRef, useEffect } from 'react';
+import { apiUrl } from '../services/api';
 import {
   Sparkles,
   Camera,
@@ -266,7 +267,7 @@ export const ScanQuestionModal: React.FC<ScanQuestionModalProps> = ({
     setExtractedSchema(null);
 
     try {
-      const res = await fetch('/api/scan-question', {
+      const res = await fetch(apiUrl('/api/scan-question'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
