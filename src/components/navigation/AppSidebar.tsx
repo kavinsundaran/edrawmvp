@@ -17,6 +17,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   MessageSquare,
+  ShieldCheck,
 } from 'lucide-react';
 import { AppRoute } from '../../types/modules';
 import { CapybaraLogoImg, CapybaraWordmarkImg } from '../BrandAssets';
@@ -29,6 +30,7 @@ export type SidebarSectionId =
   | 'roadmap'
   | 'progress'
   | 'feedback'
+  | 'admin'
   | 'settings';
 
 interface AppSidebarProps {
@@ -40,6 +42,7 @@ interface AppSidebarProps {
   onCloseMobile: () => void;
   isCollapsed?: boolean;
   onToggleCollapse?: () => void;
+  isAdmin?: boolean;
 }
 
 export const AppSidebar: React.FC<AppSidebarProps> = ({
@@ -51,6 +54,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   onCloseMobile,
   isCollapsed = false,
   onToggleCollapse,
+  isAdmin = false,
 }) => {
   const navItems: {
     id: SidebarSectionId;
@@ -102,6 +106,16 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       icon: <MessageSquare className="w-[18px] h-[18px] shrink-0" />,
       route: '/feedback-community',
     },
+    ...(isAdmin
+      ? [
+          {
+            id: 'admin' as SidebarSectionId,
+            label: 'Admin Dashboard',
+            icon: <ShieldCheck className="w-[18px] h-[18px] shrink-0" />,
+            route: '/admin' as AppRoute,
+          },
+        ]
+      : []),
     {
       id: 'settings',
       label: 'Settings',

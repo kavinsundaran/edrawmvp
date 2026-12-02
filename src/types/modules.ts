@@ -11,7 +11,8 @@ export type AppRoute =
   | '/projection-of-points'
   | '/projection-of-lines'
   | '/question-generator'
-  | '/feedback-community';
+  | '/feedback-community'
+  | '/admin';
 
 export interface ModuleDefinition {
   id: ModuleId;

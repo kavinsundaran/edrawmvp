@@ -29,6 +29,7 @@ import {
   loadPendingRegistration,
   updateStudentProfileDetails,
 } from '../services/studentAccountService';
+import { checkUserIsAdmin } from '../services/adminService';
 
 interface RegisterPayload {
   fullName: string;
@@ -41,6 +42,8 @@ interface RegisterPayload {
 interface AuthContextValue {
   firebaseUser: User | null;
   studentProfile: StudentProfile | null;
+  isAdmin: boolean;
+  isAdminChecking: boolean;
   isAuthReady: boolean;
   needsEmailVerification: boolean;
   newlyIssuedProfile: StudentProfile | null;
@@ -48,8 +51,10 @@ interface AuthContextValue {
   clearRedirectError: () => void;
   dismissNewlyIssuedProfile: () => void;
   signInWithEmailOrEdid: (identifier: string, password: string) => Promise<void>;
+  signInAsAdminWithEmail: (email: string, password: string) => Promise<void>;
   registerWithEmail: (payload: RegisterPayload) => Promise<void>;
   signInWithGoogle: (optionalDetails?: Partial<PendingRegistrationDetails>) => Promise<void>;
+  signInAsAdminWithGoogle: () => Promise<void>;
   checkEmailVerificationAndActivate: () => Promise<boolean>;
   resendVerificationEmail: () => Promise<void>;
   signOutStudent: () => Promise<void>;
@@ -63,6 +68,7 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 const GOOGLE_REDIRECT_DETAILS_KEY = 'capybara_google_redirect_details';
+const ADMIN_REDIRECT_KEY = 'capybara_admin_redirect';
 
 function isTopLevelWindow(): boolean {
   try {
@@ -132,6 +138,8 @@ export function formatFirebaseAuthError(err: unknown): string {
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [studentProfile, setStudentProfile] = useState<StudentProfile | null>(null);
+  const [isAdmin, setIsAdmin] = useState<boolean>(false);
+  const [isAdminChecking, setIsAdminChecking] = useState<boolean>(false);
   const [isAuthReady, setIsAuthReady] = useState<boolean>(false);
   const [needsEmailVerification, setNeedsEmailVerification] = useState<boolean>(false);
   const [newlyIssuedProfile, setNewlyIssuedProfile] = useState<StudentProfile | null>(null);
@@ -140,7 +148,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const pendingPasswordRef = useRef<string | null>(null);
   const pendingGoogleDetailsRef = useRef<Partial<PendingRegistrationDetails> | null>(null);
   const isRegisteringRef = useRef<boolean>(false);
+  const isAdminLoginCheckingRef = useRef<boolean>(false);
   const hydrationInFlightRef = useRef<{ uid: string; promise: Promise<void> } | null>(null);
+
+  const resolveAdminStatus = useCallback(async (user: User): Promise<boolean> => {
+    setIsAdminChecking(true);
+    try {
+      const adminOk = await checkUserIsAdmin(user);
+      setIsAdmin(adminOk);
+      return adminOk;
+    } catch {
+      setIsAdmin(false);
+      return false;
+    } finally {
+      setIsAdminChecking(false);
+    }
+  }, []);
 
   const hydrateVerifiedUser = useCallback(async (user: User) => {
     if (hydrationInFlightRef.current?.uid === user.uid) {
@@ -148,6 +171,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     const promise = (async () => {
+      const adminPromise = resolveAdminStatus(user);
       const existing = await fetchStudentProfile(user.uid);
       if (existing) {
         if (pendingPasswordRef.current && user.email) {
@@ -156,6 +180,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           );
           pendingPasswordRef.current = null;
         }
+        await adminPromise;
         setStudentProfile(existing);
         setNeedsEmailVerification(false);
         return;
@@ -192,6 +217,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         passwordForEdidLock: pendingPasswordRef.current || undefined,
       });
 
+      await adminPromise;
       pendingPasswordRef.current = null;
       setStudentProfile(profile);
       setNeedsEmailVerification(false);
@@ -208,7 +234,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         hydrationInFlightRef.current = null;
       }
     }
-  }, []);
+  }, [resolveAdminStatus]);
 
   useEffect(() => {
     let active = true;
@@ -217,6 +243,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     getRedirectResult(auth)
       .then(async (result) => {
         if (!active || !result?.user) return;
+        let isAdminRedirect = false;
+        try {
+          isAdminRedirect = sessionStorage.getItem(ADMIN_REDIRECT_KEY) === '1';
+          sessionStorage.removeItem(ADMIN_REDIRECT_KEY);
+        } catch {}
+
+        if (isAdminRedirect) {
+          if (!result.user.emailVerified) {
+            setFirebaseUser(result.user);
+            setNeedsEmailVerification(true);
+            return;
+          }
+          const adminOk = await resolveAdminStatus(result.user);
+          if (!adminOk) {
+            await signOut(auth);
+            setFirebaseUser(null);
+            setStudentProfile(null);
+            setIsAdmin(false);
+            setRedirectError(
+              'This Google account does not have Capybara Admin privileges. Please sign in with an authorized administrator email.'
+            );
+            return;
+          }
+        }
+
         setFirebaseUser(result.user);
         if (result.user.emailVerified) {
           await hydrateVerifiedUser(result.user);
@@ -225,19 +276,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       .catch((err) => {
         try {
           sessionStorage.removeItem(GOOGLE_REDIRECT_DETAILS_KEY);
+          sessionStorage.removeItem(ADMIN_REDIRECT_KEY);
         } catch {}
         if (!active) return;
         setRedirectError(formatFirebaseAuthError(err));
       });
 
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      if (isRegisteringRef.current) {
+      if (isRegisteringRef.current || isAdminLoginCheckingRef.current) {
         return;
       }
 
       if (!user) {
         setFirebaseUser(null);
         setStudentProfile(null);
+        setIsAdmin(false);
+        setIsAdminChecking(false);
         setNeedsEmailVerification(false);
         setNewlyIssuedProfile(null);
         setIsAuthReady(true);
@@ -248,6 +302,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (!user.emailVerified) {
         setStudentProfile(null);
+        setIsAdmin(false);
         setNeedsEmailVerification(true);
         setIsAuthReady(true);
         return;
@@ -266,7 +321,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       active = false;
       unsubscribe();
     };
-  }, [hydrateVerifiedUser]);
+  }, [hydrateVerifiedUser, resolveAdminStatus]);
 
   const signInWithEmailOrEdid = useCallback(async (identifier: string, password: string) => {
     const trimmed = identifier.trim();
@@ -297,6 +352,52 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       throw new Error(formatFirebaseAuthError(err));
     }
   }, []);
+
+  const signInAsAdminWithEmail = useCallback(
+    async (email: string, password: string) => {
+      const trimmedEmail = email.trim().toLowerCase();
+      if (!trimmedEmail || !trimmedEmail.includes('@')) {
+        throw new Error('Please enter a valid administrator email address.');
+      }
+      if (!password) {
+        throw new Error('Please enter your administrator password.');
+      }
+
+      isAdminLoginCheckingRef.current = true;
+      pendingPasswordRef.current = password;
+      try {
+        const cred = await signInWithEmailAndPassword(auth, trimmedEmail, password);
+        if (!cred.user.emailVerified) {
+          setFirebaseUser(cred.user);
+          setIsAdmin(false);
+          setNeedsEmailVerification(true);
+          return;
+        }
+        const adminOk = await resolveAdminStatus(cred.user);
+        if (!adminOk) {
+          pendingPasswordRef.current = null;
+          await signOut(auth);
+          setFirebaseUser(null);
+          setStudentProfile(null);
+          setIsAdmin(false);
+          throw new Error(
+            'This account does not have Capybara Admin privileges. Use an authorized admin email or return to Student Sign In.'
+          );
+        }
+        setFirebaseUser(cred.user);
+        await hydrateVerifiedUser(cred.user);
+      } catch (err) {
+        pendingPasswordRef.current = null;
+        if (err instanceof Error && err.message.includes('Capybara Admin privileges')) {
+          throw err;
+        }
+        throw new Error(formatFirebaseAuthError(err));
+      } finally {
+        isAdminLoginCheckingRef.current = false;
+      }
+    },
+    [hydrateVerifiedUser, resolveAdminStatus]
+  );
 
   const registerWithEmail = useCallback(async (payload: RegisterPayload) => {
     const cleanName = payload.fullName.trim();
@@ -380,6 +481,53 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [hydrateVerifiedUser]
   );
 
+  const signInAsAdminWithGoogle = useCallback(async () => {
+    setRedirectError(null);
+    isAdminLoginCheckingRef.current = true;
+    try {
+      const cred = await signInWithPopup(auth, googleProvider);
+      if (!cred.user.emailVerified) {
+        setFirebaseUser(cred.user);
+        setIsAdmin(false);
+        setNeedsEmailVerification(true);
+        return;
+      }
+      const adminOk = await resolveAdminStatus(cred.user);
+      if (!adminOk) {
+        await signOut(auth);
+        setFirebaseUser(null);
+        setStudentProfile(null);
+        setIsAdmin(false);
+        throw new Error(
+          'This Google account does not have Capybara Admin privileges. Please sign in with an authorized administrator email.'
+        );
+      }
+      setFirebaseUser(cred.user);
+      await hydrateVerifiedUser(cred.user);
+    } catch (err) {
+      if (err instanceof Error && err.message.includes('Capybara Admin privileges')) {
+        throw err;
+      }
+      const code = (err as any)?.code || '';
+      const shouldFallbackToRedirect =
+        isTopLevelWindow() &&
+        (code === 'auth/popup-blocked' ||
+          code === 'auth/operation-not-supported-in-this-environment');
+
+      if (shouldFallbackToRedirect) {
+        try {
+          sessionStorage.setItem(ADMIN_REDIRECT_KEY, '1');
+        } catch {}
+        await signInWithRedirect(auth, googleProvider);
+        return;
+      }
+
+      throw new Error(formatFirebaseAuthError(err));
+    } finally {
+      isAdminLoginCheckingRef.current = false;
+    }
+  }, [hydrateVerifiedUser, resolveAdminStatus]);
+
   const checkEmailVerificationAndActivate = useCallback(async (): Promise<boolean> => {
     const user = auth.currentUser;
     if (!user) return false;
@@ -410,6 +558,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await signOut(auth);
     setFirebaseUser(null);
     setStudentProfile(null);
+    setIsAdmin(false);
+    setIsAdminChecking(false);
     setNeedsEmailVerification(false);
     setNewlyIssuedProfile(null);
   }, []);
@@ -451,6 +601,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         firebaseUser,
         studentProfile,
+        isAdmin,
+        isAdminChecking,
         isAuthReady,
         needsEmailVerification,
         newlyIssuedProfile,
@@ -458,8 +610,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         clearRedirectError,
         dismissNewlyIssuedProfile,
         signInWithEmailOrEdid,
+        signInAsAdminWithEmail,
         registerWithEmail,
         signInWithGoogle,
+        signInAsAdminWithGoogle,
         checkEmailVerificationAndActivate,
         resendVerificationEmail,
         signOutStudent,

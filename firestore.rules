@@ -43,6 +43,13 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'edrawmit@gmail.com'
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
     function isValidModuleList(arr) {
       return arr is list
         && arr.size() <= 10
@@ -140,6 +147,14 @@ service cloud.firestore {
         && isValidMentionList(data.mentions)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Admins Collection (Owner-Only Verified Read, Provisioned Out-of-Band Only)
+    // -------------------------------------------------------------------------
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isVerifiedUser() && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
     }
 
     // -------------------------------------------------------------------------
@@ -244,7 +259,7 @@ service cloud.firestore {
 
       allow delete: if isValidId(postId)
         && isVerifiedUser()
-        && existing().authorUid == request.auth.uid;
+        && (existing().authorUid == request.auth.uid || isAdmin());
     }
 
     // -------------------------------------------------------------------------

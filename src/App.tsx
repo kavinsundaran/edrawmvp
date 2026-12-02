@@ -19,6 +19,8 @@ import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { AuthLayout } from './components/auth/AuthLayout';
 import { LoginPage } from './components/auth/LoginPage';
 import { RegisterPage } from './components/auth/RegisterPage';
+import { AdminLoginPage } from './components/auth/AdminLoginPage';
+import { AdminDashboardView } from './components/admin/AdminDashboardView';
 import {
   VerifyEmailCard,
   IssuedEdidWelcomeCard,
@@ -48,6 +50,9 @@ export const resolveRoute = (input?: string): AppRoute => {
       : '')
   ).toLowerCase();
 
+  if (target.includes('admin')) {
+    return '/admin';
+  }
   if (target.includes('feedback') || target.includes('community')) {
     return '/feedback-community';
   }
@@ -63,6 +68,8 @@ const AppShell: React.FC = () => {
   const {
     firebaseUser,
     studentProfile,
+    isAdmin,
+    isAdminChecking,
     isAuthReady,
     needsEmailVerification,
     newlyIssuedProfile,
@@ -70,10 +77,13 @@ const AppShell: React.FC = () => {
     updateStudentDetails,
   } = useAuth();
 
-  // Auth screen toggle ('login' | 'register')
-  const [authMode, setAuthMode] = useState<'login' | 'register'>(() => {
+  // Auth screen toggle ('login' | 'register' | 'admin')
+  const [authMode, setAuthMode] = useState<'login' | 'register' | 'admin'>(() => {
     if (typeof window !== 'undefined') {
       const target = `${window.location.pathname}${window.location.hash}`.toLowerCase();
+      if (target.includes('admin')) {
+        return 'admin';
+      }
       if (target.includes('register') || target.includes('signup')) {
         return 'register';
       }
@@ -230,7 +240,9 @@ const AppShell: React.FC = () => {
       try {
         const currentHash = window.location.hash.replace(/^#/, '');
         const hashTag =
-          resolved === '/feedback-community'
+          resolved === '/admin'
+            ? 'admin'
+            : resolved === '/feedback-community'
             ? currentHash.startsWith('feedback/')
               ? currentHash
               : 'feedback'
@@ -355,20 +367,92 @@ const AppShell: React.FC = () => {
     );
   }
 
-  // 3. Unauthenticated Gate -> Login or Registration Page
+  // 3. Dedicated Admin Portal Gate (/admin) or Admin Sign-In Mode
+  if (currentRoute === '/admin' || (!firebaseUser && authMode === 'admin')) {
+    if (firebaseUser && isAdminChecking) {
+      return (
+        <div
+          className={`min-h-screen font-['Space_Grotesk',sans-serif] flex items-center justify-center ${
+            isDark ? 'dark bg-slate-950 text-slate-100' : 'bg-[#F8F7FC] text-[#202044]'
+          }`}
+        >
+          <div className="flex flex-col items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-[#7138E8] animate-pulse" />
+            <p className="text-sm font-medium text-[#77758F] dark:text-slate-400">
+              Verifying administrator access...
+            </p>
+          </div>
+        </div>
+      );
+    }
+
+    if (firebaseUser && isAdmin) {
+      return (
+        <ErrorBoundary
+          fallbackTitle="Admin Dashboard Error"
+          onReset={() => navigateTo('/dashboard')}
+        >
+          <AdminDashboardView
+            adminEmail={firebaseUser.email || 'admin'}
+            adminName={studentProfile?.fullName || firebaseUser.displayName || undefined}
+            isDark={isDark}
+            onToggleTheme={() => setIsDark(!isDark)}
+            onNavigateToStudentStudio={() => {
+              setAuthMode('login');
+              navigateTo('/dashboard');
+            }}
+            onSignOut={() => {
+              setAuthMode('admin');
+              void signOutStudent();
+            }}
+          />
+        </ErrorBoundary>
+      );
+    }
+
+    return (
+      <AuthLayout isDark={isDark} onToggleTheme={() => setIsDark(!isDark)}>
+        <AdminLoginPage
+          onSwitchToStudentLogin={() => {
+            setAuthMode('login');
+            navigateTo('/dashboard');
+          }}
+          onAdminAuthenticated={() => {
+            navigateTo('/admin');
+          }}
+          onReturnToStudentStudio={
+            firebaseUser && studentProfile
+              ? () => {
+                  setAuthMode('login');
+                  navigateTo('/dashboard');
+                }
+              : undefined
+          }
+        />
+      </AuthLayout>
+    );
+  }
+
+  // 4. Unauthenticated Student Gate -> Login or Registration Page
   if (!firebaseUser || !studentProfile) {
     return (
       <AuthLayout isDark={isDark} onToggleTheme={() => setIsDark(!isDark)}>
         {authMode === 'register' ? (
           <RegisterPage onSwitchToLogin={() => setAuthMode('login')} />
         ) : (
-          <LoginPage onSwitchToRegister={() => setAuthMode('register')} />
+          <LoginPage
+            onSwitchToRegister={() => setAuthMode('register')}
+            onSwitchToAdminLogin={() => {
+              setAuthMode('admin');
+              navigateTo('/admin');
+            }}
+          />
         )}
       </AuthLayout>
     );
   }
 
-  // 4. Newly Registered Student -> Display Unique EDID-XXXX Confirmation Card
+  // 5. Newly Registered Student -> Display Unique EDID-XXXX Confirmation Card
   if (newlyIssuedProfile) {
     return (
       <AuthLayout isDark={isDark} onToggleTheme={() => setIsDark(!isDark)}>
@@ -377,7 +461,7 @@ const AppShell: React.FC = () => {
     );
   }
 
-  // 5. Authenticated Student Studio Workspace
+  // 6. Authenticated Student Studio Workspace
   return (
     <div
       className={`min-h-screen font-['Space_Grotesk',sans-serif] ${
@@ -397,6 +481,7 @@ const AppShell: React.FC = () => {
           onCloseMobile={() => setIsMobileSidebarOpen(false)}
           isCollapsed={isSidebarCollapsed}
           onToggleCollapse={handleToggleSidebarCollapse}
+          isAdmin={isAdmin}
         />
 
         {/* Rounded Main Workspace Shell */}
@@ -421,6 +506,7 @@ const AppShell: React.FC = () => {
                 onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
                 onOpenSettings={() => setIsSettingsOpen(true)}
                 onSignOut={signOutStudent}
+                isAdmin={isAdmin}
               />
 
               {/* Dynamic Route View protected by ErrorBoundary */}

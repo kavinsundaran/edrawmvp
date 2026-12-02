@@ -13,6 +13,7 @@ import {
   AlertCircle,
   Loader2,
   CheckCircle2,
+  ShieldCheck,
 } from 'lucide-react';
 import { sendPasswordResetEmail } from 'firebase/auth';
 import { auth } from '../../firebase';
@@ -21,6 +22,7 @@ import { normalizeEdidInput } from '../../services/studentAccountService';
 
 interface LoginPageProps {
   onSwitchToRegister: () => void;
+  onSwitchToAdminLogin?: () => void;
 }
 
 export const GoogleLogoSvg: React.FC = () => (
@@ -44,7 +46,10 @@ export const GoogleLogoSvg: React.FC = () => (
   </svg>
 );
 
-export const LoginPage: React.FC<LoginPageProps> = ({ onSwitchToRegister }) => {
+export const LoginPage: React.FC<LoginPageProps> = ({
+  onSwitchToRegister,
+  onSwitchToAdminLogin,
+}) => {
   const { signInWithEmailOrEdid, signInWithGoogle, redirectError, clearRedirectError } = useAuth();
 
   const [identifier, setIdentifier] = useState('');
@@ -252,19 +257,34 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onSwitchToRegister }) => {
         <span>Continue with Google</span>
       </button>
 
-      {/* Register Link */}
-      <div className="mt-6 pt-5 border-t border-[#F0ECF9] dark:border-slate-800 text-center space-y-1.5">
-        <p className="text-xs text-[#77758F] dark:text-slate-400">
-          New to Capybara and need a CAPYID?
-        </p>
-        <button
-          type="button"
-          onClick={onSwitchToRegister}
-          className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#7138E8] dark:text-purple-300 hover:underline cursor-pointer"
-        >
-          <span>Register as a New Student</span>
-          <ArrowRight className="w-3.5 h-3.5" />
-        </button>
+      {/* Register & Admin Links */}
+      <div className="mt-6 pt-5 border-t border-[#F0ECF9] dark:border-slate-800 text-center space-y-3">
+        <div className="space-y-1">
+          <p className="text-xs text-[#77758F] dark:text-slate-400">
+            New to Capybara and need a CAPYID?
+          </p>
+          <button
+            type="button"
+            onClick={onSwitchToRegister}
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#7138E8] dark:text-purple-300 hover:underline cursor-pointer"
+          >
+            <span>Register as a New Student</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {onSwitchToAdminLogin && (
+          <div className="pt-2 border-t border-[#F5F2FC] dark:border-slate-800/70">
+            <button
+              type="button"
+              onClick={onSwitchToAdminLogin}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#77758F] dark:text-slate-400 hover:text-[#7138E8] dark:hover:text-purple-300 transition-colors cursor-pointer"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>Admin Portal Sign In</span>
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

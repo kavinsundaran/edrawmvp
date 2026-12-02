@@ -145,6 +145,53 @@ export function subscribeToFeedbackCategory(
   );
 }
 
+/**
+ * Real-time subscription across all 4 feedback categories for the Admin Master Feedback Column.
+ * Uses a single `in` query on the validated category enum (zero composite indexes required,
+ * zero get()/exists() in allow list rules) and sorts newest-first client-side.
+ */
+export function subscribeToAllFeedbackPosts(
+  onData: (posts: FeedbackPost[]) => void,
+  onError: (message: string) => void
+): () => void {
+  const path = 'feedback_posts';
+  const q = query(
+    collection(db, path),
+    where('category', 'in', ['ui-aesthetics', 'ed-knowledge', 'app-bugs', 'new-ideas']),
+    limit(300)
+  );
+
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const posts: FeedbackPost[] = [];
+      snapshot.forEach((docSnap) => {
+        const d = docSnap.data();
+        const cat = String(d.category || '');
+        if (!isValidFeedbackCategory(cat)) return;
+        posts.push({
+          postId: String(d.postId || docSnap.id),
+          category: cat,
+          authorUid: String(d.authorUid || ''),
+          authorName: String(d.authorName || 'Student'),
+          authorEdid: String(d.authorEdid || ''),
+          content: String(d.content || ''),
+          mentions: Array.isArray(d.mentions) ? d.mentions.map((m) => String(m)) : [],
+          createdAtMs: timestampToMs(d.createdAt),
+          updatedAtMs: timestampToMs(d.updatedAt),
+        });
+      });
+      posts.sort((a, b) => b.createdAtMs - a.createdAtMs);
+      onData(posts);
+    },
+    (error) => {
+      const msg = error instanceof Error ? error.message : String(error);
+      onError(msg);
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
 export async function createFeedbackPost(params: {
   category: FeedbackCategoryId;
   authorUid: string;

@@ -96,7 +96,25 @@ export const DIRTY_DOZEN_SECURITY_CASES = [
   {
     id: 15,
     name: 'Cross-User Feedback Edit or Delete',
-    operation: 'DELETE /feedback_posts/p1 (auth: userB, owner: userA)',
+    operation: 'DELETE /feedback_posts/p1 (auth: non-admin userB, owner: userA)',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 16,
+    name: 'Unverified Admin Email Spoof',
+    operation: 'DELETE /feedback_posts/p1 (email: edrawmit@gmail.com, email_verified: false)',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 17,
+    name: 'Client Admin Self-Promotion',
+    operation: 'CREATE /admins/userA (auth: userA)',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 18,
+    name: 'Admin Directory Enumeration',
+    operation: 'LIST /admins (auth: userA)',
     expected: 'PERMISSION_DENIED',
   },
 ] as const;

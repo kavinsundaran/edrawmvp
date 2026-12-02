@@ -18,6 +18,7 @@ import {
   BookOpen,
   LogOut,
   MessageSquare,
+  ShieldCheck,
 } from 'lucide-react';
 import { PlaneColorPicker } from '../PlaneColorPicker';
 import { AppRoute } from '../../types/modules';
@@ -44,6 +45,7 @@ interface AppHeaderProps {
   onOpenMobileSidebar: () => void;
   onOpenSettings: () => void;
   onSignOut?: () => void;
+  isAdmin?: boolean;
 }
 
 interface SearchTopicItem {
@@ -71,6 +73,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onOpenMobileSidebar,
   onOpenSettings,
   onSignOut,
+  isAdmin = false,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -414,6 +417,18 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             </div>
           )}
         </div>
+
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={() => onNavigate('/admin')}
+            title="Open Admin Master Feedback Dashboard"
+            className="h-9 px-2.5 rounded-xl bg-[#F1EBFF] dark:bg-purple-950/60 hover:bg-[#E6DAFF] dark:hover:bg-purple-900/70 text-[#7138E8] dark:text-purple-200 border border-[#DFD3FA] dark:border-purple-800/70 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden md:inline">Admin</span>
+          </button>
+        )}
 
         {/* Theme Toggle */}
         <button
