@@ -31,9 +31,10 @@ const isProduction =
 // Allow the Netlify website to communicate with the Render API
 app.use((req, res, next) => {
   const allowedOrigins = [
-    'https://capybaraed.netlify.app',
-    'https://edrawmvp.onrender.com',
-  ];
+  'https://capybaraed.netlify.app',
+  'https://edrawmvp.onrender.com',
+  'https://localhost',
+];
 
   const origin = req.headers.origin;
 
