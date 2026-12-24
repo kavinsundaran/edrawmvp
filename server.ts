@@ -501,6 +501,227 @@ function convertSchemaToSimulation(s: ExtractedQuestionSchema) {
   };
 }
 
+
+
+/**
+ * POST /api/delete-account
+ * Permanently deletes the authenticated student's Capybara account and data.
+ */
+app.post('/api/delete-account', async (req, res) => {
+  try {
+    if (!adminAuth || !adminDb) {
+      return res.status(503).json({
+        success: false,
+        error: 'Account deletion service is temporarily unavailable.',
+      });
+    }
+
+    // 1. Verify the Firebase ID token.
+    const authorization = req.headers.authorization || '';
+    const tokenMatch = authorization.match(/^Bearer\s+(.+)$/i);
+
+    if (!tokenMatch) {
+      return res.status(401).json({
+        success: false,
+        error: 'Authentication is required.',
+      });
+    }
+
+    const decoded = await adminAuth.verifyIdToken(tokenMatch[1], true);
+    const uid = decoded.uid;
+
+    // 2. Require a verified email.
+    if (decoded.email_verified !== true) {
+      return res.status(403).json({
+        success: false,
+        error: 'Please verify your email before deleting your account.',
+      });
+    }
+
+    // 3. Require authentication within the last five minutes.
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const authTime = Number(decoded.auth_time || 0);
+
+    if (
+      !authTime ||
+      authTime > nowSeconds ||
+      nowSeconds - authTime > 300
+    ) {
+      return res.status(403).json({
+        success: false,
+        error: 'Recent authentication is required. Please sign in again.',
+      });
+    }
+
+    // 4. Protect the primary administrator and all registered administrators.
+    const normalizedEmail = String(decoded.email || '').trim().toLowerCase();
+
+    if (normalizedEmail === 'edrawmit@gmail.com') {
+      return res.status(403).json({
+        success: false,
+        error: 'Administrator accounts cannot be deleted through this endpoint.',
+      });
+    }
+
+    const adminDoc = await adminDb.collection('admins').doc(uid).get();
+
+    if (adminDoc.exists && adminDoc.data()?.role === 'admin') {
+      return res.status(403).json({
+        success: false,
+        error: 'Administrator accounts cannot be deleted through this endpoint.',
+      });
+    }
+
+    // 5. Retrieve the student's profile and CAPYID.
+    const studentRef = adminDb.collection('students').doc(uid);
+    const studentSnap = await studentRef.get();
+
+    let edid = String(studentSnap.data()?.edid || '').trim().toUpperCase();
+
+    // Recover the CAPYID from its index if the profile is already absent.
+    if (!edid) {
+      const indexQuery = await adminDb
+        .collection('edid_index')
+        .where('ownerUid', '==', uid)
+        .limit(2)
+        .get();
+
+      if (indexQuery.size > 1) {
+        return res.status(409).json({
+          success: false,
+          error: 'Multiple account indexes were found. Please contact support.',
+        });
+      }
+
+      if (!indexQuery.empty) {
+        edid = indexQuery.docs[0].id.toUpperCase();
+      }
+    }
+
+    if (edid && !/^(CAPYID|EDID)-\d{4}$/.test(edid)) {
+      return res.status(409).json({
+        success: false,
+        error: 'The account identifier is invalid. Please contact support.',
+      });
+    }
+
+    // Check index ownership before performing any deletion.
+    let edidRef: FirebaseFirestore.DocumentReference | null = null;
+
+    if (edid) {
+      edidRef = adminDb.collection('edid_index').doc(edid);
+      const indexSnap = await edidRef.get();
+
+      if (indexSnap.exists && indexSnap.data()?.ownerUid !== uid) {
+        return res.status(409).json({
+          success: false,
+          error: 'Account ownership verification failed.',
+        });
+      }
+    }
+
+    // 6. Permanently delete feedback posts authored by this student.
+    const feedbackCollection = adminDb.collection('feedback_posts');
+
+    while (true) {
+      const ownPosts = await feedbackCollection
+        .where('authorUid', '==', uid)
+        .limit(400)
+        .get();
+
+      if (ownPosts.empty) break;
+
+      const batch = adminDb.batch();
+
+      for (const post of ownPosts.docs) {
+        batch.delete(post.ref);
+      }
+
+      await batch.commit();
+    }
+
+    // 7. Remove the student's CAPYID from other users' mention arrays.
+    // Their original feedback text is deliberately preserved.
+    if (edid) {
+      while (true) {
+        const mentionedPosts = await feedbackCollection
+          .where('mentions', 'array-contains', edid)
+          .limit(400)
+          .get();
+
+        if (mentionedPosts.empty) break;
+
+        const batch = adminDb.batch();
+
+        for (const post of mentionedPosts.docs) {
+          const mentions = post.data().mentions;
+
+          if (!Array.isArray(mentions)) continue;
+
+          batch.update(post.ref, {
+            mentions: mentions.filter(
+              (mention: unknown) =>
+                String(mention).trim().toUpperCase() !== edid
+            ),
+            updatedAt: new Date(),
+          });
+        }
+
+        await batch.commit();
+      }
+    }
+
+    // 8. Delete the CAPYID index, but only if it belongs to this student.
+    if (edidRef) {
+      const indexSnap = await edidRef.get();
+
+      if (indexSnap.exists && indexSnap.data()?.ownerUid === uid) {
+        await edidRef.delete();
+      }
+    }
+
+    // 9. Delete the student profile.
+    if (studentSnap.exists) {
+      await studentRef.delete();
+    }
+
+    // 10. Delete Firebase Authentication account last.
+    await adminAuth.deleteUser(uid);
+
+    return res.status(200).json({
+      success: true,
+      message: 'Your Capybara account and associated data have been deleted.',
+    });
+  } catch (error: any) {
+    console.error(
+      'Account deletion failed:',
+      error?.code || error?.message || 'Unknown error'
+    );
+
+    if (error?.code === 'auth/id-token-expired' ||
+        error?.code === 'auth/id-token-revoked' ||
+        error?.code === 'auth/invalid-id-token') {
+      return res.status(401).json({
+        success: false,
+        error: 'Your session is invalid or expired. Please sign in again.',
+      });
+    }
+
+    if (error?.code === 'auth/user-not-found') {
+      return res.status(404).json({
+        success: false,
+        error: 'The account no longer exists.',
+      });
+    }
+
+    return res.status(500).json({
+      success: false,
+      error: 'Account deletion could not be completed. Please try again or contact support.',
+    });
+  }
+});
+
+
 /**
  * POST /api/scan-question
  * Performs OCR and extraction adhering strictly to the user's critical rules and JSON schema.
