@@ -8,6 +8,7 @@ import {
   Home,
   LayoutGrid,
   TrendingUp,
+  Square,
   Sparkles,
   BookOpen,
   BarChart3,
@@ -18,6 +19,7 @@ import {
   PanelLeftOpen,
   MessageSquare,
   ShieldCheck,
+  Layers,
 } from 'lucide-react';
 import { AppRoute } from '../../types/modules';
 import { CapybaraLogoImg, CapybaraWordmarkImg } from '../BrandAssets';
@@ -26,7 +28,8 @@ export type SidebarSectionId =
   | 'dashboard'
   | 'points'
   | 'lines'
-  | 'generator'
+  | 'planes'
+  | 'batch-ocr'
   | 'roadmap'
   | 'progress'
   | 'feedback'
@@ -43,6 +46,7 @@ interface AppSidebarProps {
   isCollapsed?: boolean;
   onToggleCollapse?: () => void;
   isAdmin?: boolean;
+  isBatchOcrEnabled?: boolean;
 }
 
 export const AppSidebar: React.FC<AppSidebarProps> = ({
@@ -55,6 +59,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   isCollapsed = false,
   onToggleCollapse,
   isAdmin = false,
+  isBatchOcrEnabled = false,
 }) => {
   const navItems: {
     id: SidebarSectionId;
@@ -82,11 +87,18 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       route: '/projection-of-lines',
     },
     {
-      id: 'generator',
-      label: 'Question-to-Graphics Generator',
-      badge: 'Coming soon',
-      icon: <Sparkles className="w-[18px] h-[18px] shrink-0" />,
-      route: '/question-generator',
+      id: 'planes',
+      label: 'Projection of Planes',
+      badge: 'New V3',
+      icon: <Square className="w-[18px] h-[18px] shrink-0" />,
+      route: '/projection-of-planes',
+    },
+    {
+      id: 'batch-ocr',
+      label: 'Batch OCR Generator',
+      badge: isBatchOcrEnabled ? 'Beta' : 'Off',
+      icon: <Layers className="w-[18px] h-[18px] shrink-0" />,
+      route: '/batch-ocr',
     },
     {
       id: 'roadmap',

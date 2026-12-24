@@ -10,7 +10,8 @@ export type AppRoute =
   | '/dashboard'
   | '/projection-of-points'
   | '/projection-of-lines'
-  | '/question-generator'
+  | '/projection-of-planes'
+  | '/batch-ocr'
   | '/feedback-community'
   | '/admin';
 
@@ -55,13 +56,13 @@ export const MODULE_REGISTRY: ModuleDefinition[] = [
     id: 'planes',
     code: 'V3',
     title: 'Projection of Planes',
-    subtitle: 'Triangular, Rectangular & Circular Laminae',
+    subtitle: 'Polygonal, Rectangular & Circular Laminae (Change of Position & Auxiliary)',
     description:
-      'Inclination to HP & VP, auxiliary views, corner/edge rests, and surface inclinations for 2D laminar figures.',
+      'Construct true shape, inclination to HP & VP, change of position, auxiliary planes (X₁Y₁), traces, and 3D stage animation.',
     route: '/projection-of-planes',
     iconName: 'Square',
-    status: 'upcoming',
-    badges: ['Coming in V3', 'Lamina Views'],
+    status: 'active',
+    badges: ['New V3', 'Change of Position', '3D & Auxiliary'],
   },
   {
     id: 'solids',

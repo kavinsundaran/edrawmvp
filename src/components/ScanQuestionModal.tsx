@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { PointInput, HpRelation, VpRelation } from '../types/projection';
 import { LineProblemInput, TargetQuadrantB, LineInputMode } from '../types/lines';
+import { PlaneProblemInput, ComputedPlane } from '../types/planes';
 import {
   parseTextToNormalizedModel,
   solveNormalizedModel,
@@ -33,6 +34,12 @@ import {
   NormalizedConstraintModel,
   MasterValidationStatus,
 } from '../types/masterLines';
+import {
+  isPlaneQuestionText,
+  parsePlaneQuestion,
+  PLANE_PRESET_PROBLEMS,
+} from '../utils/planeQuestionParser';
+import { computePlaneProjection } from '../utils/planesGeometryEngine';
 
 export interface ExtractedQuestionSchema {
   line_name: string;
@@ -104,15 +111,26 @@ export interface ParsedLineResult {
   explanation?: string;
 }
 
-export type ParsedQuestionResult = ParsedPointResult | ParsedLineResult;
+export interface ParsedPlaneResult {
+  type: 'PLANE';
+  planeInput: PlaneProblemInput;
+  computed: ComputedPlane;
+  extractedNotes: string[];
+  warnings: string[];
+  missingFields: string[];
+  explanation?: string;
+}
+
+export type ParsedQuestionResult = ParsedPointResult | ParsedLineResult | ParsedPlaneResult;
 
 interface ScanQuestionModalProps {
   isOpen: boolean;
   onClose: () => void;
   onApplyPoint: (point: PointInput) => void;
   onApplyLine: (lineInput: LineProblemInput) => void;
+  onApplyPlane?: (planeInput: PlaneProblemInput) => void;
   isDark?: boolean;
-  initialTopic?: 'points' | 'lines';
+  initialTopic?: 'points' | 'lines' | 'planes';
 }
 
 const SAMPLE_TEXTBOOK_QUESTIONS = [
@@ -156,6 +174,21 @@ const SAMPLE_TEXTBOOK_QUESTIONS = [
     topic: 'points' as const,
     text: 'A point P lies in both HP and VP. Determine the position of its projections with respect to XY line.',
   },
+  {
+    title: 'Square Lamina Inclined to HP & VP Edge',
+    topic: 'planes' as const,
+    text: PLANE_PRESET_PROBLEMS[4].questionText,
+  },
+  {
+    title: 'Hexagon Resting on Corner on HP',
+    topic: 'planes' as const,
+    text: PLANE_PRESET_PROBLEMS[8].questionText,
+  },
+  {
+    title: 'Circular Lamina Inclined to HP & VP',
+    topic: 'planes' as const,
+    text: PLANE_PRESET_PROBLEMS[10].questionText,
+  },
 ];
 
 export const ScanQuestionModal: React.FC<ScanQuestionModalProps> = ({
@@ -163,6 +196,7 @@ export const ScanQuestionModal: React.FC<ScanQuestionModalProps> = ({
   onClose,
   onApplyPoint,
   onApplyLine,
+  onApplyPlane,
   isDark = false,
   initialTopic = 'lines',
 }) => {
@@ -201,8 +235,24 @@ export const ScanQuestionModal: React.FC<ScanQuestionModalProps> = ({
 
   if (!isOpen) return null;
 
+  const parsePlaneText = (text: string) => {
+    const extraction = parsePlaneQuestion(text);
+    const computed = computePlaneProjection(extraction.input);
+    setNormalizedModel(null);
+    setExtractedSchema(null);
+    setParsedResult({
+      type: 'PLANE',
+      planeInput: extraction.input,
+      computed,
+      extractedNotes: extraction.extractedNotes,
+      warnings: extraction.warnings,
+      missingFields: extraction.missingFields,
+      explanation: `${computed.summary.shapeName} · ${computed.summary.orientationCategory} · θ=${computed.summary.effectiveThetaDeg}°, φ=${computed.summary.effectivePhiDeg}°`,
+    });
+  };
+
   /**
-   * Deterministic Master Solver parser connecting directly to straightLineMasterSolver
+   * Deterministic Master Solver parser connecting straightLineMasterSolver & planesGeometryEngine
    */
   const parseWithMasterSolver = (
     text: string,
@@ -213,6 +263,11 @@ export const ScanQuestionModal: React.FC<ScanQuestionModalProps> = ({
       setParsedResult(null);
       setNormalizedModel(null);
       setExtractedSchema(null);
+      return;
+    }
+
+    if (isPlaneQuestionText(cleanText)) {
+      parsePlaneText(cleanText);
       return;
     }
 
@@ -285,43 +340,50 @@ export const ScanQuestionModal: React.FC<ScanQuestionModalProps> = ({
         const text = data.rawText || '';
         setQuestionText(text);
 
-        const model = data.normalizedModel || parseTextToNormalizedModel(text, 'OCR');
-        const solution = data.solution || solveNormalizedModel(model);
-        setNormalizedModel(model);
+        if (data.topic === 'PLANE' || isPlaneQuestionText(text)) {
+          parsePlaneText(text);
+          if (data.extractedSchema) {
+            setExtractedSchema(data.extractedSchema);
+          }
+        } else {
+          const model = data.normalizedModel || parseTextToNormalizedModel(text, 'OCR');
+          const solution = data.solution || solveNormalizedModel(model);
+          setNormalizedModel(model);
 
-        if (solution.candidate_solutions && solution.candidate_solutions.length > 0) {
-          const cand = solution.candidate_solutions[0];
-          setParsedResult({
-            type: 'LINE',
-            nameA: cand.nameA,
-            nameB: cand.nameB,
-            trueLength: cand.trueLength,
-            thetaDeg: cand.thetaDeg,
-            phiDeg: cand.phiDeg,
-            orientation: cand.orientation,
-            endA: {
-              name: cand.nameA,
-              hpRelation: cand.input.endA.hpRelation,
-              distanceHp: cand.input.endA.distanceHp,
-              vpRelation: cand.input.endA.vpRelation,
-              distanceVp: cand.input.endA.distanceVp,
-            },
-            endB: {
-              name: cand.nameB,
-              hpRelation: cand.input.endB.hpRelation,
-              distanceHp: cand.input.endB.distanceHp,
-              vpRelation: cand.input.endB.vpRelation,
-              distanceVp: cand.input.endB.distanceVp,
-            },
-            mode: cand.input.mode,
-            dep: cand.dep,
-            frontViewLength: cand.frontViewLength,
-            topViewLength: cand.topViewLength,
-            explanation: cand.orientationDesc,
-          });
-        }
-        if (data.extractedSchema) {
-          setExtractedSchema(data.extractedSchema);
+          if (solution.candidate_solutions && solution.candidate_solutions.length > 0) {
+            const cand = solution.candidate_solutions[0];
+            setParsedResult({
+              type: 'LINE',
+              nameA: cand.nameA,
+              nameB: cand.nameB,
+              trueLength: cand.trueLength,
+              thetaDeg: cand.thetaDeg,
+              phiDeg: cand.phiDeg,
+              orientation: cand.orientation,
+              endA: {
+                name: cand.nameA,
+                hpRelation: cand.input.endA.hpRelation,
+                distanceHp: cand.input.endA.distanceHp,
+                vpRelation: cand.input.endA.vpRelation,
+                distanceVp: cand.input.endA.distanceVp,
+              },
+              endB: {
+                name: cand.nameB,
+                hpRelation: cand.input.endB.hpRelation,
+                distanceHp: cand.input.endB.distanceHp,
+                vpRelation: cand.input.endB.vpRelation,
+                distanceVp: cand.input.endB.distanceVp,
+              },
+              mode: cand.input.mode,
+              dep: cand.dep,
+              frontViewLength: cand.frontViewLength,
+              topViewLength: cand.topViewLength,
+              explanation: cand.orientationDesc,
+            });
+          }
+          if (data.extractedSchema) {
+            setExtractedSchema(data.extractedSchema);
+          }
         }
       } else {
         throw new Error(data.error || 'Failed to extract drawing values');
@@ -426,6 +488,18 @@ export const ScanQuestionModal: React.FC<ScanQuestionModalProps> = ({
   };
 
   const handleApply = () => {
+    if (parsedResult?.type === 'PLANE') {
+      if (onApplyPlane) {
+        onApplyPlane(parsedResult.planeInput);
+      }
+      setAppliedNotification(true);
+      setTimeout(() => {
+        stopCamera();
+        onClose();
+      }, 600);
+      return;
+    }
+
     if (normalizedModel) {
       const solution = solveNormalizedModel(normalizedModel);
       if (solution.candidate_solutions && solution.candidate_solutions.length > 0) {
@@ -640,21 +714,30 @@ export const ScanQuestionModal: React.FC<ScanQuestionModalProps> = ({
               </div>
 
               {selectedImage && (
-                <div className="flex items-center gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40">
-                  <img
-                    src={selectedImage}
-                    alt="Uploaded question"
-                    className="w-16 h-16 object-cover rounded-lg border border-slate-300 dark:border-slate-700"
-                  />
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="text-[11px] font-bold text-slate-800 dark:text-slate-200">
-                        Extracted Problem Statement:
-                      </span>
+                <div className="flex flex-col gap-2 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40">
+                  <div className="flex items-start gap-3">
+                    <img
+                      src={selectedImage}
+                      alt="Uploaded question"
+                      className="w-16 h-16 object-cover rounded-lg border border-slate-300 dark:border-slate-700 shrink-0"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <span className="text-[11px] font-bold text-slate-800 dark:text-slate-200">
+                          Review / Edit Extracted Problem Statement:
+                        </span>
+                        <span className="text-[10px] text-slate-400">
+                          Editable before solving
+                        </span>
+                      </div>
+                      <textarea
+                        rows={3}
+                        value={questionText}
+                        onChange={(e) => handleTextChange(e.target.value)}
+                        placeholder="Reading textbook problem image..."
+                        className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 font-mono text-[11px] leading-relaxed focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      />
                     </div>
-                    <p className="font-mono text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
-                      {questionText || 'Reading textbook problem image...'}
-                    </p>
                   </div>
                 </div>
               )}
@@ -773,6 +856,8 @@ export const ScanQuestionModal: React.FC<ScanQuestionModalProps> = ({
                       className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold shrink-0 ${
                         sample.topic === 'points'
                           ? 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300'
+                          : sample.topic === 'planes'
+                          ? 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300'
                           : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
                       }`}
                     >
@@ -811,6 +896,8 @@ export const ScanQuestionModal: React.FC<ScanQuestionModalProps> = ({
                   <span className="font-bold text-emerald-900 dark:text-emerald-300 text-xs">
                     {normalizedModel?.categoryTitle
                       ? normalizedModel.categoryTitle
+                      : parsedResult.type === 'PLANE'
+                      ? `Plane: ${parsedResult.computed.summary.shapeName}`
                       : parsedResult.type === 'POINT'
                       ? `Point ${parsedResult.name}`
                       : `Line ${parsedResult.nameA}${parsedResult.nameB}`}
@@ -928,6 +1015,53 @@ export const ScanQuestionModal: React.FC<ScanQuestionModalProps> = ({
                       DEP: {parsedResult.dep !== undefined ? `${parsedResult.dep} mm` : '0 mm'}
                     </span>
                   </div>
+                </>
+              )}
+
+              {parsedResult.type === 'PLANE' && (
+                <>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                    <div className="p-2 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-emerald-100 dark:border-emerald-900/40">
+                      <span className="text-[10px] text-slate-400 block">Plane Shape</span>
+                      <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
+                        {parsedResult.computed.summary.shapeName}
+                      </span>
+                    </div>
+                    <div className="p-2 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-emerald-100 dark:border-emerald-900/40">
+                      <span className="text-[10px] text-slate-400 block">Inclinations</span>
+                      <span className="font-mono font-bold text-purple-600 dark:text-purple-400">
+                        θ={parsedResult.computed.summary.effectiveThetaDeg}°, φ={parsedResult.computed.summary.effectivePhiDeg}°
+                      </span>
+                    </div>
+                    <div className="p-2 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-emerald-100 dark:border-emerald-900/40">
+                      <span className="text-[10px] text-slate-400 block">Resting / Initial</span>
+                      <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
+                        {parsedResult.planeInput.restingFeature} on {parsedResult.planeInput.restingOn}
+                      </span>
+                    </div>
+                    <div className="p-2 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-emerald-100 dark:border-emerald-900/40">
+                      <span className="text-[10px] text-slate-400 block">Validation</span>
+                      <span
+                        className={`font-mono font-bold ${
+                          parsedResult.computed.isValid
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-rose-600 dark:text-rose-400'
+                        }`}
+                      >
+                        {parsedResult.computed.validationStatus}
+                      </span>
+                    </div>
+                  </div>
+                  {(parsedResult.computed.validationMessages.length > 0 || parsedResult.warnings.length > 0) && (
+                    <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 flex flex-col gap-1 text-[11px] text-amber-900 dark:text-amber-300">
+                      {[...parsedResult.warnings, ...parsedResult.computed.validationMessages].map((msg, i) => (
+                        <div key={i} className="flex items-start gap-1.5">
+                          <AlertCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                          <span>{msg}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </>
               )}
 

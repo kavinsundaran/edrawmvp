@@ -11,7 +11,10 @@ import { SettingsModal } from './components/navigation/SettingsModal';
 import { DashboardView } from './components/navigation/DashboardView';
 import { PointsModule } from './modules/points/PointsModule';
 import { LinesModule } from './modules/lines/LinesModule';
-import { QuestionToGraphicsGenerator } from './components/questionGenerator/QuestionToGraphicsGenerator';
+import { PlanesModule } from './modules/planes/PlanesModule';
+import { BatchOcrModule } from './modules/batchOcr/BatchOcrModule';
+import { isBatchOcrEnabled, setBatchOcrEnabled } from './utils/batchOcr/featureFlag';
+import { PlaneProblemInput } from './types/planes';
 import { FeedbackCommunityView } from './components/feedback/FeedbackCommunityView';
 import { ScanQuestionModal } from './components/ScanQuestionModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -56,9 +59,10 @@ export const resolveRoute = (input?: string): AppRoute => {
   if (target.includes('feedback') || target.includes('community')) {
     return '/feedback-community';
   }
-  if (target.includes('generator') || target.includes('question') || target.includes('ai')) {
-    return '/question-generator';
+  if (target.includes('batch-ocr') || target.includes('batch_ocr') || target.includes('batchocr')) {
+    return '/batch-ocr';
   }
+  if (target.includes('plane')) return '/projection-of-planes';
   if (target.includes('line')) return '/projection-of-lines';
   if (target.includes('point')) return '/projection-of-points';
   return '/dashboard';
@@ -95,6 +99,11 @@ const AppShell: React.FC = () => {
   const [isDark, setIsDark] = useState<boolean>(false);
   const [isGlobalScanOpen, setIsGlobalScanOpen] = useState<boolean>(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+  const [batchOcrEnabled, setBatchOcrEnabledState] = useState<boolean>(() => isBatchOcrEnabled());
+  const handleToggleBatchOcr = useCallback((enabled: boolean) => {
+    setBatchOcrEnabled(enabled);
+    setBatchOcrEnabledState(enabled);
+  }, []);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState<boolean>(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
     try {
@@ -181,8 +190,8 @@ const AppShell: React.FC = () => {
         ? 'points'
         : currentRoute === '/projection-of-lines'
         ? 'lines'
-        : currentRoute === '/question-generator'
-        ? 'generator'
+        : currentRoute === '/projection-of-planes'
+        ? 'planes'
         : null;
 
     if (visitedId) {
@@ -246,8 +255,10 @@ const AppShell: React.FC = () => {
             ? currentHash.startsWith('feedback/')
               ? currentHash
               : 'feedback'
-            : resolved === '/question-generator'
-            ? 'generator'
+            : resolved === '/batch-ocr'
+            ? 'batch-ocr'
+            : resolved === '/projection-of-planes'
+            ? 'planes'
             : resolved === '/projection-of-lines'
             ? 'lines'
             : resolved === '/projection-of-points'
@@ -304,8 +315,10 @@ const AppShell: React.FC = () => {
     ? 'points'
     : currentRoute === '/projection-of-lines'
     ? 'lines'
-    : currentRoute === '/question-generator'
-    ? 'generator'
+    : currentRoute === '/batch-ocr'
+    ? 'batch-ocr'
+    : currentRoute === '/projection-of-planes'
+    ? 'planes'
     : dashboardAnchor;
 
   const handleRecordProblemSolved = useCallback(() => {
@@ -339,6 +352,7 @@ const AppShell: React.FC = () => {
 
   const [pendingScannedLine, setPendingScannedLine] = useState<any>(null);
   const [pendingScannedPoint, setPendingScannedPoint] = useState<any>(null);
+  const [pendingScannedPlane, setPendingScannedPlane] = useState<PlaneProblemInput | null>(null);
 
   // 1. Auth Loading Splash
   if (!isAuthReady) {
@@ -464,13 +478,13 @@ const AppShell: React.FC = () => {
   // 6. Authenticated Student Studio Workspace
   return (
     <div
-      className={`min-h-screen font-['Space_Grotesk',sans-serif] ${
+      className={`w-full min-h-screen font-['Space_Grotesk',sans-serif] ${
         isDark
           ? 'dark bg-slate-950 text-slate-100'
           : 'bg-[#F8F7FC] text-[#202044]'
       } transition-colors duration-200`}
     >
-      <div className="max-w-[1600px] mx-auto min-h-screen flex">
+      <div className="max-w-[1600px] mx-auto w-full flex flex-col lg:flex-row items-start">
         {/* Vertical Purple Gradient Sidebar */}
         <AppSidebar
           activeSection={activeSidebarSection}
@@ -482,11 +496,12 @@ const AppShell: React.FC = () => {
           isCollapsed={isSidebarCollapsed}
           onToggleCollapse={handleToggleSidebarCollapse}
           isAdmin={isAdmin}
+          isBatchOcrEnabled={batchOcrEnabled}
         />
 
         {/* Rounded Main Workspace Shell */}
         <div className="flex-1 min-w-0 p-2 sm:p-3 lg:p-4 flex flex-col">
-          <div className="flex-1 rounded-[26px] bg-white dark:bg-slate-900 border border-[#ECE8F8] dark:border-slate-800 shadow-[0_20px_60px_-15px_rgba(96,53,181,0.08)] flex flex-col justify-between overflow-x-hidden">
+          <div className="rounded-[26px] bg-white dark:bg-slate-900 border border-[#ECE8F8] dark:border-slate-800 shadow-[0_20px_60px_-15px_rgba(96,53,181,0.08)] flex flex-col overflow-x-hidden">
             <div>
               {/* Workspace Top Header */}
               <AppHeader
@@ -515,18 +530,7 @@ const AppShell: React.FC = () => {
                   fallbackTitle="Module Interface Error"
                   onReset={() => navigateTo('/dashboard')}
                 >
-                  {currentRoute === '/question-generator' ? (
-                    <QuestionToGraphicsGenerator
-                      hpColor={hpColor}
-                      vpColor={vpColor}
-                      isDark={isDark}
-                      onNavigateToLineModule={(scannedLn) => {
-                        setPendingScannedLine(scannedLn);
-                        handleRecordProblemSolved();
-                        navigateTo('/projection-of-lines');
-                      }}
-                    />
-                  ) : currentRoute === '/projection-of-points' ? (
+                  {currentRoute === '/projection-of-points' ? (
                     <PointsModule
                       hpColor={hpColor}
                       vpColor={vpColor}
@@ -534,6 +538,11 @@ const AppShell: React.FC = () => {
                       onChangeVpColor={setVpColor}
                       isDark={isDark}
                       initialPointInput={pendingScannedPoint || undefined}
+                      onApplyPlane={(scannedPlane) => {
+                        setPendingScannedPlane(scannedPlane);
+                        handleRecordProblemSolved();
+                        navigateTo('/projection-of-planes');
+                      }}
                     />
                   ) : currentRoute === '/feedback-community' ? (
                     <FeedbackCommunityView
@@ -541,6 +550,32 @@ const AppShell: React.FC = () => {
                       studentName={learningState.studentName || studentProfile.fullName}
                       studentEdid={studentProfile.edid}
                       isDark={isDark}
+                    />
+                  ) : currentRoute === '/projection-of-planes' ? (
+                    <PlanesModule
+                      hpColor={hpColor}
+                      vpColor={vpColor}
+                      onChangeHpColor={setHpColor}
+                      onChangeVpColor={setVpColor}
+                      isDark={isDark}
+                      initialPlaneInput={pendingScannedPlane || undefined}
+                      onNavigateModule={navigateTo}
+                      onApplyScannedPoint={(scannedPt) => {
+                        setPendingScannedPoint(scannedPt);
+                        handleRecordProblemSolved();
+                        navigateTo('/projection-of-points');
+                      }}
+                      onApplyScannedLine={(scannedLn) => {
+                        setPendingScannedLine(scannedLn);
+                        handleRecordProblemSolved();
+                        navigateTo('/projection-of-lines');
+                      }}
+                    />
+                  ) : currentRoute === '/batch-ocr' ? (
+                    <BatchOcrModule
+                      ownerUid={studentProfile.uid}
+                      isEnabled={batchOcrEnabled}
+                      onToggleEnabled={handleToggleBatchOcr}
                     />
                   ) : currentRoute === '/projection-of-lines' ? (
                     <LinesModule
@@ -550,6 +585,11 @@ const AppShell: React.FC = () => {
                       onChangeVpColor={setVpColor}
                       isDark={isDark}
                       initialLineInput={pendingScannedLine || undefined}
+                      onApplyPlane={(scannedPlane) => {
+                        setPendingScannedPlane(scannedPlane);
+                        handleRecordProblemSolved();
+                        navigateTo('/projection-of-planes');
+                      }}
                     />
                   ) : (
                     <DashboardView
@@ -577,7 +617,7 @@ const AppShell: React.FC = () => {
                   <span>·</span>
                   <span>{studentProfile.edid}</span>
                   <span>·</span>
-                  <span>V1 Points · V2 Straight Lines</span>
+                  <span>V1 Points · V2 Straight Lines · V3 Planes</span>
                 </div>
                 <div className="text-center sm:text-right">
                   Adheres to BIS SP 46:2003 &amp; ISO 128 Standard Engineering Drawing Conventions
@@ -602,6 +642,11 @@ const AppShell: React.FC = () => {
           setPendingScannedLine(scannedLn);
           handleRecordProblemSolved();
           navigateTo('/projection-of-lines');
+        }}
+        onApplyPlane={(scannedPlane) => {
+          setPendingScannedPlane(scannedPlane);
+          handleRecordProblemSolved();
+          navigateTo('/projection-of-planes');
         }}
       />
 
@@ -632,6 +677,8 @@ const AppShell: React.FC = () => {
             studentName: prev.studentName,
           }))
         }
+        batchOcrEnabled={batchOcrEnabled}
+        onToggleBatchOcr={handleToggleBatchOcr}
       />
     </div>
   );

@@ -142,16 +142,10 @@ export const LineThreeDView: React.FC<LineThreeDViewProps> = ({
       return;
     }
 
-   // Pointer handlers for mouse and touch orbit & pan
-    const onPointerDown = (e: PointerEvent) => {
-      e.preventDefault();
+    // Mouse handlers for orbit & pan
+    const onMouseDown = (e: MouseEvent) => {
       isDraggingRef.current = true;
       prevMousePos.current = { x: e.clientX, y: e.clientY };
-
-      try {
-        dom.setPointerCapture(e.pointerId);
-      } catch {}
-
       setActivePreset((current) => {
         if (current !== 'isometric') {
           updateVisibilityForPreset('isometric');
@@ -161,9 +155,8 @@ export const LineThreeDView: React.FC<LineThreeDViewProps> = ({
       });
     };
 
-    const onPointerMove = (e: PointerEvent) => {
+    const onMouseMove = (e: MouseEvent) => {
       if (!isDraggingRef.current || !cameraRef.current) return;
-
       const dx = e.clientX - prevMousePos.current.x;
       const dy = e.clientY - prevMousePos.current.y;
 
@@ -186,14 +179,8 @@ export const LineThreeDView: React.FC<LineThreeDViewProps> = ({
       prevMousePos.current = { x: e.clientX, y: e.clientY };
     };
 
-    const onPointerUp = (e: PointerEvent) => {
+    const onMouseUp = () => {
       isDraggingRef.current = false;
-
-      try {
-        if (dom.hasPointerCapture(e.pointerId)) {
-          dom.releasePointerCapture(e.pointerId);
-        }
-      } catch {}
     };
 
     const onWheel = (e: WheelEvent) => {
@@ -206,12 +193,9 @@ export const LineThreeDView: React.FC<LineThreeDViewProps> = ({
       cam.position.copy(cameraTarget.current).addScaledVector(dir, newDist);
     };
 
-    dom.style.touchAction = 'none';
-
-    dom.addEventListener('pointerdown', onPointerDown);
-    dom.addEventListener('pointermove', onPointerMove);
-    dom.addEventListener('pointerup', onPointerUp);
-    dom.addEventListener('pointercancel', onPointerUp);
+    dom.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
     dom.addEventListener('wheel', onWheel, { passive: false });
 
     const handleResize = () => {
@@ -226,10 +210,9 @@ export const LineThreeDView: React.FC<LineThreeDViewProps> = ({
 
     return () => {
       if (animationId) cancelAnimationFrame(animationId);
-            dom.removeEventListener('pointerdown', onPointerDown);
-      dom.removeEventListener('pointermove', onPointerMove);
-      dom.removeEventListener('pointerup', onPointerUp);
-      dom.removeEventListener('pointercancel', onPointerUp);
+      dom.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
       dom.removeEventListener('wheel', onWheel);
       window.removeEventListener('resize', handleResize);
       try {
