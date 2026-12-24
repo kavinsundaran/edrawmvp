@@ -9,6 +9,9 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
+import { initializeApp as initializeAdminApp, cert } from 'firebase-admin/app';
+import { getAuth as getAdminAuth } from 'firebase-admin/auth';
+import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
 import {
   parseTextToNormalizedModel,
   solveNormalizedModel,
@@ -16,6 +19,33 @@ import {
 } from './src/utils/straightLineMasterSolver.ts';
 
 dotenv.config();
+// Initialize Firebase Admin SDK for secure account deletion
+let adminAuth: ReturnType<typeof getAdminAuth> | null = null;
+let adminDb: ReturnType<typeof getAdminFirestore> | null = null;
+
+const serviceAccountJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+
+if (serviceAccountJson) {
+  try {
+    const serviceAccount = JSON.parse(serviceAccountJson);
+
+    const adminApp = initializeAdminApp({
+      credential: cert(serviceAccount),
+      projectId: 'capybara-database-bbd4a',
+    });
+
+    adminAuth = getAdminAuth(adminApp);
+
+    adminDb = getAdminFirestore(
+      adminApp,
+      'ai-studio-edrawmvp-bf40dca0-1b34-4855-afdf-4a0b2a9a3006'
+    );
+
+    console.log('Firebase Admin SDK initialized successfully.');
+  } catch (error) {
+    console.error('Firebase Admin SDK initialization failed.');
+  }
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
