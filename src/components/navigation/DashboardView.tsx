@@ -27,7 +27,6 @@ import {
 } from '../../utils/learningProgress';
 import pointsCardImg from '../../assets/images/edraw_points_card_1795028176937.jpg';
 import linesCardImg from '../../assets/images/edraw_lines_card_1795028178511.jpg';
-import generatorCardImg from '../../assets/images/edraw_generator_card_1795028176831.jpg';
 
 interface DashboardViewProps {
   onNavigate: (route: AppRoute) => void;
@@ -106,6 +105,7 @@ function buildSmoothSvgPath(pts: { x: number; y: number }[]): string {
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
   onNavigate,
+  onOpenScanModal,
   hpColor,
   vpColor,
   isDark = false,
@@ -119,10 +119,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const pointsProgress = getModuleProgressPercent('points', learningState);
   const linesProgress = getModuleProgressPercent('lines', learningState);
-  const generatorProgress =
-    learningState.scansCompleted > 0 || learningState.visitedModules.includes('generator')
-      ? 100
-      : 0;
+  const planesProgress = getModuleProgressPercent('planes', learningState);
 
   const achievements = useMemo(() => computeAchievements(learningState), [learningState]);
   const unlockedCount = achievements.filter((a) => a.unlocked).length;
@@ -133,7 +130,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       return [
         { label: 'V1 Points', value: pointsProgress, unit: '%' },
         { label: 'V2 Lines', value: linesProgress, unit: '%' },
-        { label: 'V3 Planes', value: 0, unit: '%' },
+        { label: 'V3 Planes', value: planesProgress, unit: '%' },
         { label: 'V4 Solids', value: 0, unit: '%' },
         { label: 'V5 Sections', value: 0, unit: '%' },
       ];
@@ -144,7 +141,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       value: learningState.weeklyActivity[i] || 0,
       unit: ' solved',
     }));
-  }, [chartMode, pointsProgress, linesProgress, learningState.weeklyActivity]);
+  }, [chartMode, pointsProgress, linesProgress, planesProgress, learningState.weeklyActivity]);
 
   const chartGeometry = useMemo(() => {
     const w = 480;
@@ -227,8 +224,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </button>
         </div>
 
-        {/* 3 Active Learning Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+        {/* Active Learning Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {/* CARD 1: Projection of Points */}
           <div className="group rounded-[22px] bg-white dark:bg-slate-900 border border-[#ECE8F8] dark:border-slate-800 shadow-[0_10px_30px_-12px_rgba(96,53,181,0.10)] hover:shadow-[0_16px_36px_-12px_rgba(96,53,181,0.18)] hover:border-[#D5C9F7] dark:hover:border-purple-700 transition-all duration-200 p-4 flex flex-col justify-between gap-4">
             <div>
@@ -342,6 +339,88 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('/projection-of-lines')}
+              className="w-full py-2.5 px-4 rounded-xl bg-[#F2EDFF] dark:bg-purple-950/50 hover:bg-[#7952D6] dark:hover:bg-[#7952D6] text-[#6035B5] dark:text-purple-200 hover:text-white text-xs font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <span>Open Workspace</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {/* CARD 3: Projection of Planes (V3) */}
+          <div className="group rounded-[22px] bg-white dark:bg-slate-900 border border-[#ECE8F8] dark:border-slate-800 shadow-[0_10px_30px_-12px_rgba(96,53,181,0.10)] hover:shadow-[0_16px_36px_-12px_rgba(96,53,181,0.18)] hover:border-[#D5C9F7] dark:hover:border-purple-700 transition-all duration-200 p-4 flex flex-col justify-between gap-4">
+            <div>
+              {/* Clean Geometric SVG Preview */}
+              <div
+                onClick={() => onNavigate('/projection-of-planes')}
+                className="relative rounded-2xl overflow-hidden aspect-[4/3] bg-gradient-to-br from-[#F2EDFF] via-[#F9F7FE] to-[#EDE5FF] dark:from-slate-800 dark:to-purple-950/40 cursor-pointer flex items-center justify-center p-4"
+              >
+                <svg viewBox="0 0 240 160" className="w-full h-full transition-transform duration-300 group-hover:scale-[1.03]">
+                  {/* XY line */}
+                  <line x1="18" y1="92" x2="222" y2="92" stroke={isDark ? '#64748b' : '#475569'} strokeWidth="1.5" />
+                  <text x="14" y="88" fontSize="9" fill={isDark ? '#cbd5e1' : '#334155'} fontFamily="JetBrains Mono, monospace">X</text>
+                  <text x="220" y="88" fontSize="9" fill={isDark ? '#cbd5e1' : '#334155'} fontFamily="JetBrains Mono, monospace">Y</text>
+                  {/* Stage 1 True Shape Hexagon in Top View */}
+                  <polygon
+                    points="38,118 54,104 74,104 90,118 74,132 54,132"
+                    fill={hpColor}
+                    fillOpacity="0.16"
+                    stroke={hpColor}
+                    strokeWidth="2"
+                  />
+                  {/* Stage 2 Inclined Edge View in Front View */}
+                  <line x1="112" y1="92" x2="148" y2="42" stroke={vpColor} strokeWidth="2.6" strokeLinecap="round" />
+                  {/* Stage 3 Final Lamina Projections */}
+                  <polygon
+                    points="166,46 184,32 204,42 202,68 184,82 164,72"
+                    fill="#7138E8"
+                    fillOpacity="0.22"
+                    stroke="#7138E8"
+                    strokeWidth="2.2"
+                  />
+                  <polygon
+                    points="164,114 184,106 204,116 202,136 184,144 166,134"
+                    fill={hpColor}
+                    fillOpacity="0.18"
+                    stroke={hpColor}
+                    strokeWidth="2"
+                  />
+                  {/* Projectors */}
+                  <line x1="166" y1="46" x2="164" y2="114" stroke="#94a3b8" strokeWidth="1" strokeDasharray="3 2" />
+                  <line x1="204" y1="42" x2="204" y2="116" stroke="#94a3b8" strokeWidth="1" strokeDasharray="3 2" />
+                </svg>
+                <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-[#7138E8] text-white shadow-xs">
+                  NEW V3
+                </span>
+              </div>
+
+              {/* Title & Progress Ring */}
+              <div className="mt-4 flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="text-[15px] font-bold text-[#202033] dark:text-slate-100 leading-snug">
+                    Projection of Planes
+                  </h2>
+                  <p className="text-xs text-[#77758A] dark:text-slate-400 mt-1.5 leading-relaxed">
+                    Construct regular &amp; circular laminae using Change of Position, Auxiliary X₁Y₁, and 3D animations.
+                  </p>
+                </div>
+                <CircularProgressRing percent={planesProgress} />
+              </div>
+
+              <div className="mt-3 flex items-center gap-3 text-[11px] font-medium text-[#77758A] dark:text-slate-400">
+                <span className="flex items-center gap-1.5">
+                  <span
+                    className="w-2 h-2 rounded-full bg-[#7138E8]"
+                  />
+                  Laminae &amp; Auxiliary
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>Module V3</span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('/projection-of-planes')}
               className="w-full py-2.5 px-4 rounded-xl bg-[#7952D6] hover:bg-[#6035B5] text-white text-xs font-semibold transition-colors flex items-center justify-center gap-2 shadow-xs cursor-pointer"
             >
               <span>Open Workspace</span>
@@ -349,64 +428,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </button>
           </div>
 
-          {/* CARD 3: Question-to-Graphics Generator */}
-          <div className="group rounded-[22px] bg-white dark:bg-slate-900 border border-[#ECE8F8] dark:border-slate-800 shadow-[0_10px_30px_-12px_rgba(96,53,181,0.10)] hover:shadow-[0_16px_36px_-12px_rgba(96,53,181,0.18)] hover:border-[#D5C9F7] dark:hover:border-purple-700 transition-all duration-200 p-4 flex flex-col justify-between gap-4 md:col-span-2 xl:col-span-1">
-            <div>
-              {/* 3D Illustration */}
-              <div
-                onClick={() => onNavigate('/question-generator')}
-                className="relative rounded-2xl overflow-hidden aspect-[4/3] bg-[#F2EDFF] dark:bg-slate-800 cursor-pointer"
-              >
-                {!imgErrors.generator ? (
-                  <img
-                    src={generatorCardImg}
-                    alt="Engineering drawing question sheet transforming into a 3D wireframe projection diagram"
-                    referrerPolicy="no-referrer"
-                    onError={() => setImgErrors((prev) => ({ ...prev, generator: true }))}
-                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-                  />
-                ) : (
-                  <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-[#6035B5] dark:text-purple-300">
-                    <Layers className="w-10 h-10" />
-                    <span className="text-xs font-semibold">Question-to-Graphics Engine</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Title & Progress Ring */}
-              <div className="mt-4 flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-[15px] font-bold text-[#202033] dark:text-slate-100 leading-snug">
-                      Question-to-Graphics Generator
-                    </h2>
-                    <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70">
-                      Coming soon
-                    </span>
-                  </div>
-                  <p className="text-xs text-[#77758A] dark:text-slate-400 mt-1.5 leading-relaxed">
-                    Transform textbook problems into validated geometric constraints and step-by-step drawings.
-                  </p>
-                </div>
-                <CircularProgressRing percent={generatorProgress} />
-              </div>
-
-              <div className="mt-3 flex items-center gap-3 text-[11px] font-medium text-[#77758A] dark:text-slate-400">
-                <span>OCR Scanner · Coming soon</span>
-                <span aria-hidden="true">·</span>
-                <span>Step Replay</span>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => onNavigate('/question-generator')}
-              className="w-full py-2.5 px-4 rounded-xl bg-[#F2EDFF] dark:bg-purple-950/50 hover:bg-[#7952D6] dark:hover:bg-[#7952D6] text-[#6035B5] dark:text-purple-200 hover:text-white text-xs font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <span>Open Generator</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
         </div>
       </section>
 
@@ -598,7 +619,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   {learningState.completedModules.length} / {MODULE_REGISTRY.length}
                 </div>
                 <div className="text-[11px] text-[#77758A] dark:text-slate-400 mt-0.5">
-                  2 interactive modules live
+                  3 interactive modules live
                 </div>
               </div>
             </div>

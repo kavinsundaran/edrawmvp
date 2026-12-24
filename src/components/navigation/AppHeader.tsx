@@ -14,11 +14,13 @@ import {
   ArrowRight,
   Compass,
   Ruler,
+  Square,
   FileText,
   BookOpen,
   LogOut,
   MessageSquare,
   ShieldCheck,
+  Camera,
 } from 'lucide-react';
 import { PlaneColorPicker } from '../PlaneColorPicker';
 import { AppRoute } from '../../types/modules';
@@ -29,7 +31,7 @@ interface AppHeaderProps {
   currentRoute: AppRoute;
   onNavigate: (route: AppRoute) => void;
   onSelectSection: (
-    section: 'dashboard' | 'points' | 'lines' | 'generator' | 'roadmap' | 'progress' | 'feedback',
+    section: 'dashboard' | 'points' | 'lines' | 'planes' | 'roadmap' | 'progress' | 'feedback',
     route?: AppRoute
   ) => void;
   studentName: string;
@@ -78,10 +80,12 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+  const [isOcrHeaderOpen, setIsOcrHeaderOpen] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
 
   const searchRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
+  const ocrHeaderRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -90,6 +94,9 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
       }
       if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
         setIsNotificationsOpen(false);
+      }
+      if (ocrHeaderRef.current && !ocrHeaderRef.current.contains(e.target as Node)) {
+        setIsOcrHeaderOpen(false);
       }
     };
     document.addEventListener('mousedown', handleOutside);
@@ -113,11 +120,11 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         icon: <Ruler className="w-4 h-4 text-[#7138E8]" />,
       },
       {
-        title: 'Question-to-Graphics Generator',
-        category: 'Coming soon · Text & OCR Constructions',
-        keywords: 'question generator parser ocr text problem solver rotating line',
-        action: () => onNavigate('/question-generator'),
-        icon: <FileText className="w-4 h-4 text-[#7138E8]" />,
+        title: 'Projection of Planes (V3)',
+        category: 'Active Module · Change of Position & Auxiliary',
+        keywords: 'planes lamina triangle square rectangle pentagon hexagon circle semicircle auxiliary trace',
+        action: () => onNavigate('/projection-of-planes'),
+        icon: <Square className="w-4 h-4 text-[#7138E8]" />,
       },
       {
         title: 'Scan Textbook Question',
@@ -179,11 +186,11 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         subtitle: '3D locus planes, rotating line method & trace evaluation',
       };
     }
-    if (currentRoute === '/question-generator') {
+    if (currentRoute === '/projection-of-planes') {
       return {
-        title: 'Question-to-Graphics Generator',
-        subtitle: 'Parse engineering word problems into orthographic projections',
-        badge: 'Coming soon',
+        title: 'Projection of Planes',
+        subtitle: 'Geometry-first lamina construction, change of position, auxiliary views & 3D animation',
+        badge: 'V3',
       };
     }
     if (currentRoute === '/feedback-community') {
@@ -253,6 +260,45 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               <p className="text-xs text-[#77758F] dark:text-slate-400 truncate leading-tight mt-0.5">
                 {moduleHeaderMeta.subtitle}
               </p>
+              {(currentRoute === '/projection-of-points' ||
+                currentRoute === '/projection-of-lines' ||
+                currentRoute === '/projection-of-planes') && (
+                <div className="mt-2 inline-flex flex-wrap items-center gap-1 p-0.5 rounded-xl bg-[#F8F7FC] dark:bg-slate-800/80 border border-[#E8E2F5] dark:border-slate-700 text-[11px] font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('/projection-of-points')}
+                    className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                      currentRoute === '/projection-of-points'
+                        ? 'bg-[#7138E8] text-white shadow-2xs'
+                        : 'text-[#77758F] dark:text-slate-300 hover:text-[#202044] dark:hover:text-white'
+                    }`}
+                  >
+                    POINTS
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('/projection-of-lines')}
+                    className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                      currentRoute === '/projection-of-lines'
+                        ? 'bg-[#7138E8] text-white shadow-2xs'
+                        : 'text-[#77758F] dark:text-slate-300 hover:text-[#202044] dark:hover:text-white'
+                    }`}
+                  >
+                    STRAIGHT LINES
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('/projection-of-planes')}
+                    className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                      currentRoute === '/projection-of-planes'
+                        ? 'bg-[#7138E8] text-white shadow-2xs'
+                        : 'text-[#77758F] dark:text-slate-300 hover:text-[#202044] dark:hover:text-white'
+                    }`}
+                  >
+                    PLANES
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         ) : (
@@ -393,26 +439,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                     Includes 3D locus planes, true inclinations (θ, φ), and HT/VT traces.
                   </div>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onNavigate('/question-generator');
-                    setIsNotificationsOpen(false);
-                  }}
-                  className="w-full py-2.5 text-left hover:bg-[#F8F7FC] dark:hover:bg-slate-800/60 rounded-lg px-2 transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold text-[#202044] dark:text-slate-100">
-                      Question-to-Graphics Generator
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">
-                      Coming soon
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-[#77758F] dark:text-slate-400 mt-0.5">
-                    Parse textbook word problems into step-by-step orthographic views.
-                  </div>
-                </button>
               </div>
             </div>
           )}
@@ -440,6 +466,66 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         >
           {isDark ? <Sun className="w-[17px] h-[17px]" /> : <Moon className="w-[17px] h-[17px]" />}
         </button>
+
+        {/* Scanner OCR Upper-Right Relocated Feature Panel */}
+        <div className="relative" ref={ocrHeaderRef}>
+          <button
+            type="button"
+            onClick={() => setIsOcrHeaderOpen((prev) => !prev)}
+            className="h-9 px-3 rounded-xl bg-gradient-to-r from-[#7138E8] to-[#612AD6] hover:opacity-95 text-white text-xs font-bold flex items-center gap-2 shadow-xs transition-all cursor-pointer whitespace-nowrap shrink-0"
+            title="Open Scanner OCR"
+          >
+            <Camera className="w-4 h-4 text-white" />
+            <span className="hidden sm:inline">Scanner OCR</span>
+          </button>
+
+          {isOcrHeaderOpen && (
+            <div className="absolute right-0 mt-2 w-80 sm:w-88 rounded-2xl bg-white dark:bg-slate-900 border border-[#E8E2F5] dark:border-slate-800 shadow-2xl p-5 z-50 animate-in fade-in zoom-in-95 duration-150">
+              <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#F0ECF9] dark:border-slate-800">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-[#F2EDFF] dark:bg-purple-950/60 flex items-center justify-center text-[#7138E8] dark:text-purple-300 shrink-0">
+                    <Camera className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-[#202044] dark:text-slate-100 leading-tight">
+                      Scanner OCR
+                    </h3>
+                    <p className="text-[11px] text-[#77758F] dark:text-slate-400 mt-0.5">
+                      AI Multimodal Recognition Engine
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsOcrHeaderOpen(false)}
+                  className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs p-1"
+                  aria-label="Close"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="py-3.5 space-y-2">
+                <p className="text-xs text-[#77758F] dark:text-slate-300 leading-relaxed">
+                  Extract text from your engineering drawings and documents using Capybara&apos;s OCR engine.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsOcrHeaderOpen(false);
+                  onOpenScanModal();
+                }}
+                className="w-full py-2.5 px-4 rounded-xl bg-[#7138E8] hover:bg-[#6035B5] text-white text-xs font-bold shadow-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Camera className="w-4 h-4" />
+                <span>Open OCR Scanner</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
 
         {/* Compact Profile Avatar Button */}
         <button

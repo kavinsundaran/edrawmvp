@@ -5,6 +5,7 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { PointInput, PresetProblem } from '../../types/projection';
+import { PlaneProblemInput } from '../../types/planes';
 import { computePointCoordinates } from '../../utils/projectionMath';
 import { PointInputForm } from '../../components/PointInputForm';
 import { ThreeDView } from '../../components/ThreeDView';
@@ -25,6 +26,7 @@ interface PointsModuleProps {
   onChangeVpColor: (c: string) => void;
   isDark?: boolean;
   initialPointInput?: PointInput;
+  onApplyPlane?: (planeInput: PlaneProblemInput) => void;
 }
 
 export const PointsModule: React.FC<PointsModuleProps> = ({
@@ -34,6 +36,7 @@ export const PointsModule: React.FC<PointsModuleProps> = ({
   onChangeVpColor,
   isDark = false,
   initialPointInput,
+  onApplyPlane,
 }) => {
   // Active Points state — defaults to standard 1st Quadrant problem (Point A: 30mm above HP, 40mm in front of VP)
   const [points, setPoints] = useState<PointInput[]>([
@@ -357,6 +360,7 @@ export const PointsModule: React.FC<PointsModuleProps> = ({
           handleAddPoint(scannedPoint);
         }}
         onApplyLine={() => {}}
+        onApplyPlane={onApplyPlane}
       />
     </div>
   );

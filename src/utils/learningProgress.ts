@@ -107,6 +107,12 @@ export function computeAchievements(state: LearningState): AchievementItem[] {
       unlocked: state.visitedModules.includes('lines'),
     },
     {
+      id: 'plane-constructor',
+      title: 'Plane Explorer',
+      subtitle: 'Open Projection of Planes',
+      unlocked: state.visitedModules.includes('planes'),
+    },
+    {
       id: 'problem-solver',
       title: 'Problem Solver',
       subtitle: 'Solve or scan a problem',

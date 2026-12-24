@@ -41,6 +41,8 @@ interface SettingsModalProps {
   isDark: boolean;
   onToggleTheme: () => void;
   onResetProgress: () => void;
+  batchOcrEnabled?: boolean;
+  onToggleBatchOcr?: (enabled: boolean) => void;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -62,6 +64,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   isDark,
   onToggleTheme,
   onResetProgress,
+  batchOcrEnabled = false,
+  onToggleBatchOcr,
 }) => {
   const [draftName, setDraftName] = useState(studentName);
   const [draftCollege, setDraftCollege] = useState(studentCollege);
@@ -316,6 +320,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             </div>
           </div>
+
+          {/* Isolated Batch OCR Feature Flag */}
+          {onToggleBatchOcr && (
+            <div className="flex items-center justify-between gap-3 pt-4 border-t border-[#F0ECF9] dark:border-slate-800">
+              <div>
+                <div className="text-xs font-semibold text-[#202033] dark:text-slate-200">
+                  Multiple-Question OCR Generator (Beta)
+                </div>
+                <p className="text-xs text-[#77758A] dark:text-slate-400">
+                  Default off. Disabling rolls back cleanly without affecting existing Scanner OCR.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onToggleBatchOcr(!batchOcrEnabled)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
+                  batchOcrEnabled
+                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                    : 'bg-[#F2EDFF] dark:bg-slate-800 text-[#6035B5] dark:text-purple-300 hover:bg-[#E7DDFD] dark:hover:bg-slate-700'
+                }`}
+              >
+                {batchOcrEnabled ? 'Enabled' : 'Disabled'}
+              </button>
+            </div>
+          )}
 
           {/* Learning Progress Reset */}
           <div className="flex items-center justify-between pt-4 border-t border-[#F0ECF9] dark:border-slate-800">

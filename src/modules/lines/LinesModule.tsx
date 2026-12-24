@@ -5,6 +5,7 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { LineProblemInput } from '../../types/lines';
+import { PlaneProblemInput } from '../../types/planes';
 import { computeLineProjection } from '../../utils/linesMath';
 import { LineInputForm } from './LineInputForm';
 import { LineQuadrantCard, LineParametersCard } from './LineResultCard';
@@ -32,6 +33,7 @@ interface LinesModuleProps {
   onChangeVpColor: (c: string) => void;
   isDark?: boolean;
   initialLineInput?: LineProblemInput;
+  onApplyPlane?: (planeInput: PlaneProblemInput) => void;
 }
 
 const DEFAULT_LINE_INPUT: LineProblemInput = {
@@ -71,6 +73,7 @@ export const LinesModule: React.FC<LinesModuleProps> = ({
   onChangeVpColor,
   isDark = false,
   initialLineInput,
+  onApplyPlane,
 }) => {
   const [input, setInput] = useState<LineProblemInput>(initialLineInput || DEFAULT_LINE_INPUT);
   const [activeTab, setActiveTab] = useState<'both' | '3d' | '2d' | 'rotating'>('both');
@@ -385,6 +388,7 @@ export const LinesModule: React.FC<LinesModuleProps> = ({
         onApplyLine={(scannedLine) => {
           setInput(scannedLine);
         }}
+        onApplyPlane={onApplyPlane}
       />
 
       {/* Master Straight Line Solver & Regression Suite Modal */}

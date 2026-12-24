@@ -17,6 +17,8 @@ import {
   solveNormalizedModel,
   normalizeMasterOcrText,
 } from './src/utils/straightLineMasterSolver.ts';
+import { isPlaneQuestionText } from './src/utils/planeQuestionParser.ts';
+import { createBatchOcrRouter } from './server/batchOcrRoutes.ts';
 
 dotenv.config();
 // Initialize Firebase Admin SDK for secure account deletion
@@ -61,10 +63,9 @@ const isProduction =
 // Allow the Netlify website to communicate with the Render API
 app.use((req, res, next) => {
   const allowedOrigins = [
-  'https://capybaraed.netlify.app',
-  'https://edrawmvp.onrender.com',
-  'https://localhost',
-];
+    'https://capybaraed.netlify.app',
+    'https://edrawmvp.onrender.com',
+  ];
 
   const origin = req.headers.origin;
 
@@ -125,6 +126,7 @@ export interface ExtractedQuestionSchema {
   is_perpendicular_to_vp: boolean;
   transcribed_question?: string;
   heading?: string;
+  object_type?: 'LINE' | 'PLANE' | 'POINT';
 }
 
 /**
@@ -531,30 +533,34 @@ app.post('/api/scan-question', async (req, res) => {
         }
 
         const promptText = `
-You are an expert Engineering Graphics parser specializing in First-Angle Orthographic Projection of Straight Lines, Planes, and Solids.
+You are an expert Engineering Graphics parser specializing in First-Angle Orthographic Projection of Straight Lines, Planes (Laminas), and Points.
 
-Your job is to extract exact geometric parameters from a scanned image or text of an Engineering Drawing problem and output ONLY valid JSON matching the schema below.
+Your job is to transcribe the problem statement accurately and extract exact geometric parameters from a scanned image or text of an Engineering Drawing problem and output ONLY valid JSON matching the schema below.
 
 CRITICAL RULES TO PREVENT MISINTERPRETATION:
-1. FOCUS ONLY ON THE PROBLEM STATEMENT: Scanned images often include headings (e.g., "Parallel to the HP and Inclined to the VP") and numbered solution steps below the question. Read the heading and problem paragraph. IGNORE numbered instructional steps (e.g., "1. Draw line XY... 3. Mark p'...") as they frequently contain textbook typos.
-2. FIRST-ANGLE PROJECTION MAPPING:
+1. FOCUS ONLY ON THE PROBLEM STATEMENT: Scanned images often include headings (e.g., "Parallel to the HP and Inclined to the VP") and numbered solution steps below the question. Read the heading and problem paragraph. Put the complete verbatim problem statement (excluding numbered solution steps) in "transcribed_question".
+2. OBJECT TYPE DETECTION:
+   - Set object_type = "PLANE" if the question describes a 2D surface or lamina (square, rectangle, triangle, pentagon, hexagon, polygon, circle, semicircle, plate, lamina, plane surface).
+   - Set object_type = "POINT" if the question is only about a single point.
+   - Set object_type = "LINE" if the question is about a straight line.
+3. FIRST-ANGLE PROJECTION MAPPING:
    - HP = Horizontal Plane (Top View / Plan, drawn BELOW the XY line).
    - VP = Vertical Plane (Front View / Elevation, drawn ABOVE the XY line).
    - "above HP" -> positive distance above XY (p_above_hp).
    - "below HP" -> negative distance below XY.
    - "in front of VP" -> positive distance below XY (p_in_front_of_vp).
    - "behind VP" -> negative distance above XY.
-3. INCLINATION ANGLES (DO NOT SWAP HP AND VP):
+4. INCLINATION ANGLES (DO NOT SWAP HP AND VP):
    - "inclined at X° to HP" -> theta_hp = X. (Even though it is measured in the Front View, it is the angle with HP).
    - "inclined at Y° to VP" -> phi_vp = Y. (Even though it is measured in the Top View, it is the angle with VP).
-4. PARALLEL & PERPENDICULAR CONSTRAINTS:
-   - If the line is "parallel to HP": You MUST set theta_hp = 0 and is_parallel_to_hp = true. This means both ends are at the exact same distance above HP (q_above_hp = p_above_hp).
-   - If the line is "parallel to VP": You MUST set phi_vp = 0 and is_parallel_to_vp = true. This means both ends are at the exact same distance in front of VP (q_in_front_of_vp = p_in_front_of_vp).
+5. PARALLEL & PERPENDICULAR CONSTRAINTS:
+   - If the line is "parallel to HP": You MUST set theta_hp = 0 and is_parallel_to_hp = true.
+   - If the line is "parallel to VP": You MUST set phi_vp = 0 and is_parallel_to_vp = true.
    - If the line is "perpendicular to HP": Set theta_hp = 90, phi_vp = 0, is_perpendicular_to_hp = true, is_parallel_to_vp = true.
    - If the line is "perpendicular to VP": Set phi_vp = 90, theta_hp = 0, is_perpendicular_to_vp = true, is_parallel_to_hp = true.
    - If an end is "in HP" or "on HP": Its distance above HP is 0.
    - If an end is "in VP" or "on VP": Its distance in front of VP is 0.
-5. NO HALLUCINATED DEFAULTS:
+6. NO HALLUCINATED DEFAULTS:
    - Never invent 50 for dep (distance between end projectors) or 0 for q_above_hp unless explicitly stated in the problem text. Use null for any parameter not explicitly given or directly implied by parallelism.
 `;
         parts.push({ text: promptText });
@@ -570,6 +576,7 @@ CRITICAL RULES TO PREVENT MISINTERPRETATION:
               type: Type.OBJECT,
               properties: {
                 transcribed_question: { type: Type.STRING },
+                object_type: { type: Type.STRING },
                 line_name: { type: Type.STRING },
                 start_point: { type: Type.STRING },
                 end_point: { type: Type.STRING },
@@ -612,6 +619,19 @@ CRITICAL RULES TO PREVENT MISINTERPRETATION:
         const rawJson = (response.text || '').trim();
         const extractedSchema: ExtractedQuestionSchema = JSON.parse(rawJson);
         recognizedText = extractedSchema.transcribed_question || recognizedText;
+
+        if (
+          extractedSchema.object_type === 'PLANE' ||
+          isPlaneQuestionText(recognizedText)
+        ) {
+          return res.json({
+            success: true,
+            topic: 'PLANE',
+            rawText: recognizedText,
+            source: 'gemini-3.8-flash',
+            extractedSchema,
+          });
+        }
 
         const cleanText = normalizeMasterOcrText(recognizedText);
         const normalizedModel = parseTextToNormalizedModel(cleanText, 'OCR');
@@ -657,6 +677,7 @@ CRITICAL RULES TO PREVENT MISINTERPRETATION:
 
         return res.json({
           success: true,
+          topic: extractedSchema.object_type === 'POINT' ? 'POINT' : 'LINE',
           rawText: recognizedText,
           source: 'gemini-3.8-flash',
           extractedSchema,
@@ -683,7 +704,17 @@ CRITICAL RULES TO PREVENT MISINTERPRETATION:
       });
     }
 
-    // 3. Rule-based Engineering Graphics Master Solver using Normalized OCR Text
+    // 3. Detect if this is a Plane (Lamina) question first
+    if (isPlaneQuestionText(recognizedText)) {
+      return res.json({
+        success: true,
+        topic: 'PLANE',
+        rawText: recognizedText,
+        source: sourceEngine,
+      });
+    }
+
+    // 4. Rule-based Engineering Graphics Master Solver using Normalized OCR Text
     const cleanText = normalizeMasterOcrText(recognizedText);
     const normalizedModel = parseTextToNormalizedModel(
       cleanText,
@@ -695,6 +726,7 @@ CRITICAL RULES TO PREVENT MISINTERPRETATION:
 
     return res.json({
       success: true,
+      topic: 'LINE',
       rawText: recognizedText,
       source: sourceEngine,
       extractedSchema: schema,
@@ -710,6 +742,9 @@ CRITICAL RULES TO PREVENT MISINTERPRETATION:
     });
   }
 });
+
+// Isolated additive Batch OCR Generator routes (zero modification to /api/scan-question)
+app.use('/api/batch-ocr', createBatchOcrRouter(PORT));
 
 // Configure Vite middleware in development or static serving in production
 async function startServer() {
