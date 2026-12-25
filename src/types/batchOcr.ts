@@ -165,6 +165,9 @@ export interface PreprocessingConfig {
   adaptive_threshold: boolean;
   threshold_bias: number; // 0..30
   crop_region: CropRegion | null;
+  grayscale?: boolean;
+  upscale_min_height?: number; // e.g., 900px — upscales tiny low-res photos up to 2x
+  enhance_colored_ink?: boolean; // boosts blue/colored pen ink against uneven paper background
 }
 
 export interface PreprocessingRecord {
@@ -187,6 +190,61 @@ export interface BatchSourceMeta {
   duplicate_disposition: 'none' | 'keep_separate' | 'marked_duplicate';
   source_pdf_filename?: string | null;
   source_pdf_total_pages?: number | null;
+}
+
+export interface BatchOcrDiagnostics {
+  engine_version?: string;
+  optimizer_enabled?: boolean;
+  psm_used?: number;
+  psm_label?: string;
+  oem_used?: number;
+  dpi_used?: string;
+  confidence?: number;
+  word_count?: number;
+  candidates?: Array<{
+    psm: number;
+    psm_label: string;
+    dpi: string;
+    char_count: number;
+    word_count: number;
+    mean_word_confidence: number;
+    page_confidence: number;
+    eng_token_hits: number;
+    score: number;
+    latency_ms: number;
+    selected: boolean;
+    rejected_reason?: string;
+  }>;
+}
+
+export interface BatchDomainAnalysisSummary {
+  topic_detected: 'STRAIGHT_LINE' | 'PLANE' | 'POINT' | 'UNKNOWN';
+  status: 'RESOLVED' | 'AMBIGUOUS' | 'INCONSISTENT' | 'UNDERDETERMINED' | 'NEEDS_CLARIFICATION';
+  raw_text: string;
+  normalized_text: string;
+  suspicious_tokens: Array<{
+    raw: string;
+    category: string;
+    message: string;
+    candidates: string[];
+    severity: 'warning' | 'critical';
+  }>;
+  proposed_corrections: Array<{
+    raw: string;
+    proposed: string;
+    reason: string;
+    status: 'applied_safe' | 'needs_visual_check';
+  }>;
+  ambiguities: string[];
+  clarification_prompts: string[];
+  math_valid: boolean;
+  math_issues: Array<{
+    code: string;
+    severity: 'pass' | 'warning' | 'error';
+    message: string;
+    formula?: string;
+  }>;
+  summary: string;
 }
 
 export interface BatchExtractionPayload {
@@ -212,6 +270,10 @@ export interface BatchExtractionPayload {
     validation_status?: string;
     computed_line?: Record<string, any> | null;
   } | null;
+  /** Optional real OCR diagnostics (confidence, PSM used, multi-PSM candidates). */
+  ocr_diagnostics?: BatchOcrDiagnostics | null;
+  /** Optional downstream straight-line domain interpretation & ambiguity ledger. */
+  domain_analysis?: BatchDomainAnalysisSummary | null;
 }
 
 export interface BatchOcrRecord {
