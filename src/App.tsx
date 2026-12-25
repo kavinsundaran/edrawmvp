@@ -1,9 +1,10 @@
-/**
+﻿/**
  * @license
  * SPDX-License-Identifier: Apache-2.0
  */
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { DeleteAccountPage } from './components/legal/DeleteAccountPage';
 import { AppRoute } from './types/modules';
 import { AppHeader } from './components/navigation/AppHeader';
 import { AppSidebar, SidebarSectionId } from './components/navigation/AppSidebar';
@@ -615,10 +616,10 @@ const AppShell: React.FC = () => {
                   <span className="font-bold text-[#202033] dark:text-slate-200">
                     Capybara Engineering Graphics
                   </span>
-                  <span>·</span>
+                  <span>Â·</span>
                   <span>{studentProfile.edid}</span>
-                  <span>·</span>
-                  <span>V1 Points · V2 Straight Lines · V3 Planes</span>
+                  <span>Â·</span>
+                  <span>V1 Points Â· V2 Straight Lines Â· V3 Planes</span>
                 </div>
                 <div className="text-center sm:text-right">
                   Adheres to BIS SP 46:2003 &amp; ISO 128 Standard Engineering Drawing Conventions
@@ -688,6 +689,10 @@ const AppShell: React.FC = () => {
 };
 
 export default function App() {
+  if (window.location.pathname.replace(/\/+$/, '').toLowerCase() === '/delete-account') {
+    return <DeleteAccountPage />;
+  }
+
   return (
     <ErrorBoundary fallbackTitle="Application Error">
       <AuthProvider>
@@ -696,3 +701,4 @@ export default function App() {
     </ErrorBoundary>
   );
 }
+
