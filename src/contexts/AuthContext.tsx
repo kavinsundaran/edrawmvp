@@ -37,6 +37,7 @@ import {
   updateStudentProfileDetails,
 } from '../services/studentAccountService';
 import { checkUserIsAdmin } from '../services/adminService';
+import { clearAllUserBatchData } from '../utils/batchOcr/storage';
 
 interface RegisterPayload {
   fullName: string;
@@ -632,6 +633,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     const token = await user.getIdToken(true);
+    // Clear this account's locally stored batch OCR data.
+    await clearAllUserBatchData(user.uid);
 
     const response = await fetch('https://edrawmvp.onrender.com/api/delete-account', {
       method: 'POST',
