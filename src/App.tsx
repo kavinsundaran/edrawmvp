@@ -78,6 +78,7 @@ const AppShell: React.FC = () => {
     needsEmailVerification,
     newlyIssuedProfile,
     signOutStudent,
+    deleteStudentAccount,
     updateStudentDetails,
   } = useAuth();
 
@@ -657,6 +658,7 @@ const AppShell: React.FC = () => {
         studentName={learningState.studentName || studentProfile.fullName}
         studentEdid={studentProfile.edid}
         studentEmail={studentProfile.email}
+        studentAuthProvider={studentProfile.authProvider}
         studentCollege={studentProfile.college}
         studentDetails={studentProfile.studentDetails}
         onChangeStudentName={(name) =>
@@ -664,6 +666,7 @@ const AppShell: React.FC = () => {
         }
         onSaveStudentProfile={updateStudentDetails}
         onSignOut={signOutStudent}
+        onDeleteAccount={deleteStudentAccount}
         hpColor={hpColor}
         vpColor={vpColor}
         onChangeHpColor={setHpColor}

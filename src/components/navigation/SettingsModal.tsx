@@ -24,6 +24,7 @@ interface SettingsModalProps {
   studentName: string;
   studentEdid?: string;
   studentEmail?: string;
+  studentAuthProvider?: string;
   studentCollege?: string;
   studentDetails?: string;
   onChangeStudentName: (name: string) => void;
@@ -33,6 +34,7 @@ interface SettingsModalProps {
     studentDetails: string;
   }) => Promise<void>;
   onSignOut?: () => void;
+  onDeleteAccount?: (password?: string) => Promise<void>;
   hpColor: string;
   vpColor: string;
   onChangeHpColor: (color: string) => void;
@@ -51,11 +53,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   studentName,
   studentEdid,
   studentEmail,
+  studentAuthProvider,
   studentCollege = '',
   studentDetails = '',
   onChangeStudentName,
   onSaveStudentProfile,
   onSignOut,
+  onDeleteAccount,
   hpColor,
   vpColor,
   onChangeHpColor,
@@ -73,6 +77,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [savedNotice, setSavedNotice] = useState(false);
   const [copiedEdid, setCopiedEdid] = useState(false);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
+  const [deleteConfirmationText, setDeleteConfirmationText] = useState('');
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
 
   useEffect(() => {
     setDraftName(studentName);
@@ -387,6 +396,111 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <LogOut className="w-3.5 h-3.5" />
                 <span>Sign Out</span>
               </button>
+            </div>
+          )}
+          {onDeleteAccount && (
+            <div className="pt-5 border-t border-red-200 dark:border-red-900/50 space-y-3">
+              <div>
+                <div className="text-sm font-semibold text-red-600 dark:text-red-400">
+                  Delete Account
+                </div>
+                <p className="text-xs text-[#77758A] dark:text-slate-400 mt-1">
+                  Permanently delete your account, learning progress and associated data.
+                  This action cannot be undone.
+                </p>
+              </div>
+
+              {!showDeleteConfirmation ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDeleteError('');
+                    setShowDeleteConfirmation(true);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold transition-colors"
+                >
+                  Delete My Account
+                </button>
+              ) : (
+                <div className="space-y-3">
+                  <p className="text-xs text-red-600 dark:text-red-400 font-medium">
+                    This permanently deletes your Capybara account and associated data.
+                    Type DELETE to confirm.
+                  </p>
+
+                  <input
+                    type="text"
+                    value={deleteConfirmationText}
+                    onChange={(e) => setDeleteConfirmationText(e.target.value)}
+                    placeholder="Type DELETE"
+                    className="w-full px-3 py-2 rounded-xl border border-red-200 dark:border-red-900 bg-white dark:bg-slate-900 text-sm text-[#202033] dark:text-white outline-none"
+                  />
+
+                  {studentAuthProvider === 'password' && (
+                    <input
+                      type="password"
+                      value={deletePassword}
+                      onChange={(e) => setDeletePassword(e.target.value)}
+                      placeholder="Enter your account password"
+                      autoComplete="current-password"
+                      className="w-full px-3 py-2 rounded-xl border border-red-200 dark:border-red-900 bg-white dark:bg-slate-900 text-sm text-[#202033] dark:text-white outline-none"
+                    />
+                  )}
+
+                  {deleteError && (
+                    <p className="text-xs text-red-600 dark:text-red-400">
+                      {deleteError}
+                    </p>
+                  )}
+
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={isDeletingAccount}
+                      onClick={() => {
+                        setShowDeleteConfirmation(false);
+                        setDeleteConfirmationText('');
+                        setDeletePassword('');
+                        setDeleteError('');
+                      }}
+                      className="px-3 py-2 rounded-xl bg-gray-100 dark:bg-slate-800 text-xs font-semibold text-gray-700 dark:text-slate-200 disabled:opacity-50"
+                    >
+                      Cancel
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={
+                        isDeletingAccount ||
+                        deleteConfirmationText !== 'DELETE' ||
+                        (studentAuthProvider === 'password' && !deletePassword)
+                      }
+                      onClick={async () => {
+                        if (!onDeleteAccount) return;
+
+                        setIsDeletingAccount(true);
+                        setDeleteError('');
+
+                        try {
+                          await onDeleteAccount(deletePassword);
+                          onClose();
+                        } catch (error) {
+                          setDeleteError(
+                            error instanceof Error
+                              ? error.message
+                              : 'Account deletion failed. Please try again.'
+                          );
+                        } finally {
+                          setIsDeletingAccount(false);
+                        }
+                      }}
+                      className="px-3 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {isDeletingAccount ? 'Deleting...' : 'Permanently Delete'}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

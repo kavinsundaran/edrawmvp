@@ -4,8 +4,15 @@
  */
 
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import {
   User,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
+  signInWithCredential,
+  GoogleAuthProvider,
   onAuthStateChanged,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
@@ -58,6 +65,7 @@ interface AuthContextValue {
   checkEmailVerificationAndActivate: () => Promise<boolean>;
   resendVerificationEmail: () => Promise<void>;
   signOutStudent: () => Promise<void>;
+  deleteStudentAccount: (password?: string) => Promise<void>;
   updateStudentDetails: (updates: {
     fullName: string;
     college: string;
@@ -77,7 +85,23 @@ function isTopLevelWindow(): boolean {
     return false;
   }
 }
+async function signInWithGoogleForPlatform() {
+  if (Capacitor.getPlatform() === 'android') {
+    const result = await FirebaseAuthentication.signInWithGoogle();
 
+    const idToken = result.credential?.idToken;
+
+    if (!idToken) {
+      throw new Error('Google Sign-In did not return an ID token.');
+    }
+
+    const credential = GoogleAuthProvider.credential(idToken);
+
+    return await signInWithCredential(auth, credential);
+  }
+
+  return await signInWithPopup(auth, googleProvider);
+}
 export function formatFirebaseAuthError(err: unknown): string {
   const code = (err as any)?.code || '';
   const msg = err instanceof Error ? err.message : String(err || '');
@@ -450,7 +474,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setRedirectError(null);
       pendingGoogleDetailsRef.current = optionalDetails || null;
       try {
-        const cred = await signInWithPopup(auth, googleProvider);
+        const cred = await signInWithGoogleForPlatform();
         if (cred.user && cred.user.emailVerified) {
           await hydrateVerifiedUser(cred.user);
         }
@@ -485,7 +509,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setRedirectError(null);
     isAdminLoginCheckingRef.current = true;
     try {
-      const cred = await signInWithPopup(auth, googleProvider);
+      const cred = await signInWithGoogleForPlatform();
       if (!cred.user.emailVerified) {
         setFirebaseUser(cred.user);
         setIsAdmin(false);
@@ -562,7 +586,85 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setIsAdminChecking(false);
     setNeedsEmailVerification(false);
     setNewlyIssuedProfile(null);
-  }, []);
+   }, []);
+
+  const deleteStudentAccount = useCallback(async (password?: string) => {
+    if (!firebaseUser) {
+      throw new Error('You must be signed in to delete your account.');
+    }
+
+    const user = firebaseUser;
+    const isPasswordUser = user.providerData.some(
+      (provider) => provider.providerId === 'password'
+    );
+    const isGoogleUser = user.providerData.some(
+      (provider) => provider.providerId === 'google.com'
+    );
+
+    if (!user.email) {
+      throw new Error('Your account does not have an email address.');
+    }
+
+    // Reauthenticate before requesting permanent deletion.
+    if (isPasswordUser) {
+      if (!password) {
+        throw new Error('Enter your password to confirm your identity.');
+      }
+
+      const credential = EmailAuthProvider.credential(user.email, password);
+      await reauthenticateWithCredential(user, credential);
+    } else if (isGoogleUser) {
+      if (Capacitor.getPlatform() === 'android') {
+        const result = await FirebaseAuthentication.signInWithGoogle();
+        const idToken = result.credential?.idToken;
+
+        if (!idToken || result.user?.email?.toLowerCase() !== user.email.toLowerCase()) {
+          throw new Error('Google account verification failed. Use the same Google account.');
+        }
+
+        const credential = GoogleAuthProvider.credential(idToken);
+        await reauthenticateWithCredential(user, credential);
+      } else {
+        await reauthenticateWithPopup(user, googleProvider);
+      }
+    } else {
+      throw new Error('This sign-in method is not supported for account deletion.');
+    }
+
+    const token = await user.getIdToken(true);
+
+    const response = await fetch('https://edrawmvp.onrender.com/api/delete-account', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    const result = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      throw new Error(result.error || 'Account deletion failed. Please try again.');
+    }
+
+    // Clear this account's local learning and registration data.
+    localStorage.removeItem('edraw_learning_state_v2');
+    localStorage.removeItem(`edraw_learning_state_v2_${user.uid}`);
+    localStorage.removeItem(`edraw_pending_reg_${user.uid}`);
+    sessionStorage.removeItem('capybara_google_redirect_details');
+    sessionStorage.removeItem('capybara_admin_redirect');
+
+    pendingPasswordRef.current = null;
+    pendingGoogleDetailsRef.current = null;
+
+    await signOut(auth);
+
+    setFirebaseUser(null);
+    setStudentProfile(null);
+    setIsAdmin(false);
+    setIsAdminChecking(false);
+    setNeedsEmailVerification(false);
+    setNewlyIssuedProfile(null);
+  }, [firebaseUser]);
 
   const updateStudentDetails = useCallback(
     async (updates: { fullName: string; college: string; studentDetails: string }) => {
@@ -617,6 +719,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         checkEmailVerificationAndActivate,
         resendVerificationEmail,
         signOutStudent,
+        deleteStudentAccount,
         updateStudentDetails,
         refreshStudentProfile,
       }}
