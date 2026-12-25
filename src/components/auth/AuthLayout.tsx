@@ -1,4 +1,4 @@
-/**
+﻿/**
  * @license
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -74,7 +74,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
             {/* Orthographic Projection Preview Card */}
             <div className="rounded-2xl bg-[#1A123A]/75 border border-white/15 backdrop-blur-md p-4 sm:p-5 shadow-inner">
               <div className="flex items-center justify-between gap-2 text-[10px] sm:text-[11px] font-mono tracking-wider text-white/70 mb-3">
-                <span>FIRST-ANGLE PROJECTION · HP / VP REFERENCE</span>
+                <span>FIRST-ANGLE PROJECTION Â· HP / VP REFERENCE</span>
                 <span className="shrink-0 text-white/60">BIS SP 46:2003</span>
               </div>
 
@@ -168,13 +168,13 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
 
                 {/* Labels */}
                 <text x="80" y="64" fill="#FFFFFF" fontSize="12" fontFamily="JetBrains Mono, monospace" fontWeight="600">
-                  a′
+                  aâ€²
                 </text>
                 <text x="249" y="31" fill="#FFFFFF" fontSize="12" fontFamily="JetBrains Mono, monospace" fontWeight="600">
-                  b′
+                  bâ€²
                 </text>
                 <text x="291" y="45" fill="rgba(255,255,255,0.88)" fontSize="11" fontFamily="JetBrains Mono, monospace">
-                  b₁′ (TL)
+                  bâ‚â€² (TL)
                 </text>
                 <text x="358" y="45" fill="rgba(255,255,255,0.75)" fontSize="11" fontFamily="JetBrains Mono, monospace">
                   VP (FV)
@@ -187,7 +187,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                   b
                 </text>
                 <text x="282" y="156" fill="rgba(255,255,255,0.88)" fontSize="11" fontFamily="JetBrains Mono, monospace">
-                  b₂ (TL)
+                  bâ‚‚ (TL)
                 </text>
                 <text x="358" y="152" fill="rgba(255,255,255,0.75)" fontSize="11" fontFamily="JetBrains Mono, monospace">
                   HP (TV)
@@ -198,7 +198,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
 
           {/* Quiet Footer Note */}
           <div className="relative z-10 text-xs text-white/70 font-mono">
-            First-Angle Orthographic Standard · Unique CAPYID-XXXX Student Access
+            First-Angle Orthographic Standard Â· Unique CAPYID-XXXX Student Access
           </div>
         </div>
       </div>
@@ -208,7 +208,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
         {/* Top Utility Bar */}
         <div className="flex items-center justify-between gap-4 max-w-xl w-full mx-auto">
           <span className="text-xs font-medium text-[#77758F] dark:text-slate-400">
-            Engineering Drawing Simulator · Student Access
+            Engineering Drawing Simulator Â· Student Access
           </span>
           <button
             type="button"
@@ -228,8 +228,33 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
           </div>
         </div>
 
-        <div className="h-4" />
+        <footer className="w-full max-w-xl mx-auto pt-4 border-t border-[#EAE6F3] dark:border-slate-800">
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs">
+            <a
+              href="/privacy-policy"
+              className="text-[#7566C8] dark:text-violet-300 hover:underline font-medium"
+            >
+              Privacy Policy
+            </a>
+            <a
+              href="/delete-account"
+              className="text-[#7566C8] dark:text-violet-300 hover:underline font-medium"
+            >
+              Delete Account
+            </a>
+            <a
+              href="mailto:capybaraofficial23@gmail.com"
+              className="text-[#7566C8] dark:text-violet-300 hover:underline font-medium"
+            >
+              Contact Us
+            </a>
+          </div>
+          <p className="mt-3 text-center text-[11px] text-[#9692A8] dark:text-slate-500">
+            © {new Date().getFullYear()} Capybara Engineering Graphics
+          </p>
+        </footer>
       </div>
     </div>
   );
 };
+

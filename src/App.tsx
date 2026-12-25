@@ -5,6 +5,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { DeleteAccountPage } from './components/legal/DeleteAccountPage';
+import { PrivacyPolicyPage } from './components/legal/PrivacyPolicyPage';
 import { AppRoute } from './types/modules';
 import { AppHeader } from './components/navigation/AppHeader';
 import { AppSidebar, SidebarSectionId } from './components/navigation/AppSidebar';
@@ -689,6 +690,10 @@ const AppShell: React.FC = () => {
 };
 
 export default function App() {
+  if (window.location.pathname.replace(/\/+$/, '').toLowerCase() === '/privacy-policy') {
+    return <PrivacyPolicyPage />;
+  }
+
   if (window.location.pathname.replace(/\/+$/, '').toLowerCase() === '/delete-account') {
     return <DeleteAccountPage />;
   }
@@ -701,4 +706,5 @@ export default function App() {
     </ErrorBoundary>
   );
 }
+
 
