@@ -27,6 +27,8 @@ import {
 } from '../src/utils/batchOcr/schemaValidator.ts';
 import { normalizeMasterOcrText } from '../src/utils/straightLineMasterSolver.ts';
 import { isPlaneQuestionText } from '../src/utils/planeQuestionParser.ts';
+import { runOptimizedTesseract } from './tesseractOptimizer.ts';
+import { interpretStraightLineDomain } from '../src/utils/batchOcr/straightLineDomainKnowledge.ts';
 
 export interface ProviderExtractInput {
   base64Data: string; // raw base64 without data: prefix
@@ -524,7 +526,7 @@ export function parseRawTextToBatchPayload(rawText: string): BatchExtractionPayl
       label: 'Inclination to VP (φ)',
       plane: 'VP',
       angleType: 'true',
-      re: /(?:inclined\s+(?:at\s+)?(?:an\s+angle\s+of\s+)?|φ\s*|phi\s*=)\s*(-?\d+(?:\.\d+)?)\s*(?:°|deg(?:rees?)?)\s*(?:to|with)?\s*(?:the\s+)?vp\b/gi,
+      re: /(?:inclined\s+(?:at\s+)?(?:an\s+angle\s+of\s+)?|φ\s*[:=]\s*|phi\s*[:=]\s*)(-?\d+(?:\.\d+)?)\s*(?:°|deg(?:rees?)?)\s*(?:to|with)?\s*(?:the\s+)?vp\b/gi,
     },
     {
       label: 'Inclination to HP (θ)',
@@ -808,24 +810,52 @@ class TesseractLocalAdapter implements BatchOcrProviderAdapter {
 
   async extract(input: ProviderExtractInput): Promise<ProviderExtractResult> {
     const start = Date.now();
-    let worker: any = null;
     try {
-      const { createWorker } = await import('tesseract.js');
       const timeoutMs = Math.min(Math.max(input.timeoutMs || 45000, 5000), 90000);
       const buffer = Buffer.from(input.base64Data, 'base64');
 
-      const work = (async () => {
-        worker = await createWorker('eng');
-        const ret = await worker.recognize(buffer);
-        return ret?.data?.text || '';
-      })();
+      const layoutHint = input.cropHint ? 'single_block' : 'auto';
+      const ocr = await withTimeout(
+        runOptimizedTesseract(buffer, {
+          layoutHint,
+          signal: input.signal,
+        }),
+        timeoutMs,
+        input.signal
+      );
 
-      const text = await withTimeout(work, timeoutMs, input.signal);
-      const extraction = parseRawTextToBatchPayload(text);
+      const extraction = parseRawTextToBatchPayload(ocr.rawText);
+      extraction.ocr_diagnostics = {
+        engine_version: ocr.engineVersion,
+        optimizer_enabled: ocr.optimizerEnabled,
+        psm_used: ocr.psmUsed,
+        psm_label: ocr.psmLabel,
+        oem_used: ocr.oemUsed,
+        dpi_used: ocr.dpiUsed,
+        confidence: ocr.confidence,
+        word_count: ocr.words.length,
+        candidates: ocr.candidates,
+      };
+
+      const domain = interpretStraightLineDomain(ocr.rawText);
+      extraction.domain_analysis = {
+        topic_detected: domain.topic_detected,
+        status: domain.status,
+        raw_text: domain.raw_text,
+        normalized_text: domain.normalized_text,
+        suspicious_tokens: domain.suspicious_tokens,
+        proposed_corrections: domain.proposed_corrections,
+        ambiguities: domain.ambiguities,
+        clarification_prompts: domain.clarification_prompts,
+        math_valid: domain.math_validation.valid,
+        math_issues: domain.math_validation.issues,
+        summary: domain.summary,
+      };
+
       return {
         ok: true,
         provider: this.id,
-        model: 'tesseract.js-eng',
+        model: ocr.optimizerEnabled ? `tesseract.js-eng-opt-psm${ocr.psmUsed}` : 'tesseract.js-eng',
         latency_ms: Date.now() - start,
         extraction,
       };
@@ -840,14 +870,6 @@ class TesseractLocalAdapter implements BatchOcrProviderAdapter {
         error_code: isTimeout ? 'TIMEOUT' : 'TESSERACT_ERROR',
         error_message: msg.slice(0, 300),
       };
-    } finally {
-      if (worker) {
-        try {
-          await worker.terminate();
-        } catch {
-          // ignore cleanup failure
-        }
-      }
     }
   }
 }
@@ -935,6 +957,21 @@ class ExistingScanAdapter implements BatchOcrProviderAdapter {
             ? data.solution.validation_status
             : undefined,
         computed_line: candidateLine || null,
+      };
+
+      const domain = interpretStraightLineDomain(rawText);
+      extraction.domain_analysis = {
+        topic_detected: domain.topic_detected,
+        status: domain.status,
+        raw_text: domain.raw_text,
+        normalized_text: domain.normalized_text,
+        suspicious_tokens: domain.suspicious_tokens,
+        proposed_corrections: domain.proposed_corrections,
+        ambiguities: domain.ambiguities,
+        clarification_prompts: domain.clarification_prompts,
+        math_valid: domain.math_validation.valid,
+        math_issues: domain.math_validation.issues,
+        summary: domain.summary,
       };
 
       return {

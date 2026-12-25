@@ -121,6 +121,152 @@ export async function validateAndInspectImage(
   }
 }
 
+export interface ImageCharacteristics {
+  width: number;
+  height: number;
+  meanLuminance: number;
+  contrastStdDev: number;
+  unevenLightingScore: number; // std dev of 4x4 block means (0..127)
+  coloredInkRatio: number; // fraction of saturated dark/blue ink pixels
+  isLowResolution: boolean;
+  hasUnevenLighting: boolean;
+  hasColoredInk: boolean;
+  hasLowContrast: boolean;
+}
+
+/**
+ * Inspect image characteristics without modifying the original image.
+ * Used to select preprocessing operations based on evidence rather than blindly.
+ */
+export async function analyzeImageCharacteristics(
+  originalDataUrl: string
+): Promise<ImageCharacteristics> {
+  const img = await loadImageElement(originalDataUrl);
+  const w = img.naturalWidth;
+  const h = img.naturalHeight;
+
+  // Sample on a compact proxy canvas for speed
+  const maxSample = 320;
+  const scale = Math.min(1, maxSample / Math.max(w, h));
+  const sw = Math.max(8, Math.round(w * scale));
+  const sh = Math.max(8, Math.round(h * scale));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = sw;
+  canvas.height = sh;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    return {
+      width: w,
+      height: h,
+      meanLuminance: 200,
+      contrastStdDev: 40,
+      unevenLightingScore: 0,
+      coloredInkRatio: 0,
+      isLowResolution: h < 700 || w < 700,
+      hasUnevenLighting: false,
+      hasColoredInk: false,
+      hasLowContrast: false,
+    };
+  }
+
+  ctx.drawImage(img, 0, 0, sw, sh);
+  const data = ctx.getImageData(0, 0, sw, sh).data;
+  const count = sw * sh;
+
+  let sumLum = 0;
+  let sumLumSq = 0;
+  let coloredInkCount = 0;
+
+  // 4x4 grid block luminance means to measure uneven illumination / shadows
+  const grid = 4;
+  const blockSums = new Float64Array(grid * grid);
+  const blockCounts = new Uint32Array(grid * grid);
+
+  for (let y = 0; y < sh; y++) {
+    const gy = Math.min(grid - 1, Math.floor((y * grid) / sh));
+    for (let x = 0; x < sw; x++) {
+      const gx = Math.min(grid - 1, Math.floor((x * grid) / sw));
+      const p = (y * sw + x) * 4;
+      const r = data[p];
+      const g = data[p + 1];
+      const b = data[p + 2];
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      sumLum += lum;
+      sumLumSq += lum * lum;
+      const bIdx = gy * grid + gx;
+      blockSums[bIdx] += lum;
+      blockCounts[bIdx] += 1;
+
+      const maxC = Math.max(r, g, b);
+      const minC = Math.min(r, g, b);
+      const sat = maxC - minC;
+      // Detect blue/colored pen strokes on paper
+      if (sat > 24 && b > r + 15 && lum < 210) {
+        coloredInkCount++;
+      }
+    }
+  }
+
+  const meanLuminance = sumLum / count;
+  const variance = Math.max(0, sumLumSq / count - meanLuminance * meanLuminance);
+  const contrastStdDev = Math.sqrt(variance);
+
+  let gridSum = 0;
+  let gridSumSq = 0;
+  let activeBlocks = 0;
+  for (let i = 0; i < grid * grid; i++) {
+    if (blockCounts[i] === 0) continue;
+    const m = blockSums[i] / blockCounts[i];
+    gridSum += m;
+    gridSumSq += m * m;
+    activeBlocks++;
+  }
+  const gridMean = activeBlocks > 0 ? gridSum / activeBlocks : meanLuminance;
+  const gridVar = activeBlocks > 0 ? Math.max(0, gridSumSq / activeBlocks - gridMean * gridMean) : 0;
+  const unevenLightingScore = Math.sqrt(gridVar);
+  const coloredInkRatio = coloredInkCount / count;
+
+  return {
+    width: w,
+    height: h,
+    meanLuminance: Math.round(meanLuminance * 10) / 10,
+    contrastStdDev: Math.round(contrastStdDev * 10) / 10,
+    unevenLightingScore: Math.round(unevenLightingScore * 10) / 10,
+    coloredInkRatio: Math.round(coloredInkRatio * 10000) / 10000,
+    isLowResolution: Math.min(w, h) < 700,
+    hasUnevenLighting: unevenLightingScore > 18,
+    hasColoredInk: coloredInkRatio > 0.004,
+    hasLowContrast: contrastStdDev < 42,
+  };
+}
+
+/**
+ * Recommend preprocessing operations strictly from measured image characteristics.
+ */
+export function recommendPreprocessingConfig(
+  stats: ImageCharacteristics,
+  base: PreprocessingConfig
+): PreprocessingConfig {
+  const rec: PreprocessingConfig = {
+    ...base,
+    enabled:
+      stats.isLowResolution ||
+      stats.hasUnevenLighting ||
+      stats.hasColoredInk ||
+      stats.hasLowContrast,
+    grayscale: stats.hasUnevenLighting || stats.hasColoredInk || stats.hasLowContrast,
+    enhance_colored_ink: stats.hasColoredInk,
+    contrast_enhance: stats.hasLowContrast || stats.hasColoredInk,
+    contrast_factor: stats.hasLowContrast ? 1.45 : stats.hasColoredInk ? 1.3 : base.contrast_factor,
+    noise_reduction: stats.hasUnevenLighting && stats.isLowResolution,
+    adaptive_threshold: stats.hasUnevenLighting,
+    threshold_bias: stats.hasColoredInk ? 12 : 10,
+    upscale_min_height: stats.isLowResolution ? 900 : undefined,
+  };
+  return rec;
+}
+
 export interface PreprocessOutput {
   dataUrl: string;
   operations: string[];
@@ -160,9 +306,14 @@ export async function preprocessImageNonDestructive(
   const targetW = Math.max(1, Math.round(sw * cosA + sh * sinA));
   const targetH = Math.max(1, Math.round(sw * sinA + sh * cosA));
 
-  // Cap extreme canvas dimensions to prevent memory exhaustion
+  // Optional gentle upscaling for small low-resolution crops/photos (capped at 2x and 2400px)
   const maxDim = 2400;
-  const scale = Math.min(1, maxDim / Math.max(targetW, targetH));
+  let scale = 1;
+  if (config.upscale_min_height && targetH < config.upscale_min_height) {
+    scale = Math.min(2, config.upscale_min_height / Math.max(1, targetH));
+  }
+  scale = Math.min(scale, maxDim / Math.max(targetW, targetH));
+
   const outW = Math.max(1, Math.round(targetW * scale));
   const outH = Math.max(1, Math.round(targetH * scale));
 
@@ -174,6 +325,8 @@ export async function preprocessImageNonDestructive(
     return { dataUrl: originalDataUrl, operations: [], width: img.naturalWidth, height: img.naturalHeight };
   }
 
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, outW, outH);
   ctx.save();
@@ -185,16 +338,48 @@ export async function preprocessImageNonDestructive(
   ctx.drawImage(img, sx, sy, sw, sh, (-sw * scale) / 2, (-sh * scale) / 2, sw * scale, sh * scale);
   ctx.restore();
 
-  if (scale < 1) {
+  if (scale > 1.01) {
+    operations.push(`upscale(${scale.toFixed(2)}x)`);
+  } else if (scale < 0.99) {
     operations.push(`scale(${scale.toFixed(2)})`);
   }
 
-  if (config.contrast_enhance || config.noise_reduction || config.adaptive_threshold) {
+  if (
+    config.grayscale ||
+    config.enhance_colored_ink ||
+    config.contrast_enhance ||
+    config.noise_reduction ||
+    config.adaptive_threshold
+  ) {
     const imgData = ctx.getImageData(0, 0, outW, outH);
     const data = imgData.data;
 
+    if (config.enhance_colored_ink) {
+      // Darken blue/colored ink relative to neutral gray-beige paper using min(R,G) channel suppression
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i];
+        const g = data[i + 1];
+        const b = data[i + 2];
+        const blueExcess = b - Math.min(r, g);
+        const lum = blueExcess > 18 ? Math.min(r, g) * 0.85 : 0.299 * r + 0.587 * g + 0.114 * b;
+        const v = clampByte(lum);
+        data[i] = v;
+        data[i + 1] = v;
+        data[i + 2] = v;
+      }
+      operations.push('enhance_colored_ink');
+    } else if (config.grayscale) {
+      for (let i = 0; i < data.length; i += 4) {
+        const v = clampByte(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]);
+        data[i] = v;
+        data[i + 1] = v;
+        data[i + 2] = v;
+      }
+      operations.push('grayscale');
+    }
+
     if (config.noise_reduction) {
-      // Lightweight 3x3 luminance median-like smoothing on grayscale copy
+      // Gentle 3x3 smoothing to reduce paper grain without destroying thin linework
       const copy = new Uint8ClampedArray(data);
       for (let y = 1; y < outH - 1; y++) {
         for (let x = 1; x < outW - 1; x++) {
@@ -208,12 +393,13 @@ export async function preprocessImageNonDestructive(
             }
           }
           const outIdx = (y * outW + x) * 4;
-          data[outIdx] = r / 9;
-          data[outIdx + 1] = g / 9;
-          data[outIdx + 2] = b / 9;
+          // Blend 50/50 with original pixel to preserve thin strokes (decimal points, degree signs, subscripts)
+          data[outIdx] = clampByte(copy[outIdx] * 0.5 + (r / 9) * 0.5);
+          data[outIdx + 1] = clampByte(copy[outIdx + 1] * 0.5 + (g / 9) * 0.5);
+          data[outIdx + 2] = clampByte(copy[outIdx + 2] * 0.5 + (b / 9) * 0.5);
         }
       }
-      operations.push('denoise(box3x3)');
+      operations.push('denoise(edge_safe_3x3)');
     }
 
     if (config.contrast_enhance) {

@@ -540,6 +540,78 @@ export const BatchReviewTab: React.FC<BatchReviewTabProps> = ({
             />
           </label>
 
+          {/* Optional Straight-Line Domain Interpretation & OCR Diagnostics (read-only ledger) */}
+          {(draft.domain_analysis || draft.ocr_diagnostics) && (
+            <div className="rounded-xl border border-[#DFD4F8] dark:border-slate-700 bg-[#F8F7FC] dark:bg-slate-900/70 p-3 space-y-2 text-[11px]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-[#202033] dark:text-slate-200">
+                  Domain Interpretation &amp; OCR Diagnostics
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+                  {draft.ocr_diagnostics?.confidence != null && (
+                    <span className="px-2 py-0.5 rounded-full bg-white dark:bg-slate-800 border border-[#DFD4F8] dark:border-slate-700 text-[#6035B5] dark:text-purple-300">
+                      Conf {draft.ocr_diagnostics.confidence.toFixed(1)}% · {draft.ocr_diagnostics.psm_label || `PSM ${draft.ocr_diagnostics.psm_used}`}
+                    </span>
+                  )}
+                  {draft.domain_analysis && (
+                    <span
+                      className={`px-2 py-0.5 rounded-full font-bold border ${
+                        draft.domain_analysis.status === 'RESOLVED'
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800'
+                          : draft.domain_analysis.status === 'INCONSISTENT'
+                            ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800'
+                            : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800'
+                      }`}
+                    >
+                      {draft.domain_analysis.status}
+                    </span>
+                  )}
+                </div>
+              </div>
+              {draft.domain_analysis && (
+                <>
+                  <p className="text-[#56546A] dark:text-slate-300">{draft.domain_analysis.summary}</p>
+                  {draft.domain_analysis.normalized_text &&
+                    draft.domain_analysis.normalized_text !== draft.domain_analysis.raw_text.trim() && (
+                      <div className="rounded-lg bg-white dark:bg-slate-950 border border-[#ECE8F8] dark:border-slate-800 p-2 space-y-0.5">
+                        <div className="text-[10px] font-semibold text-[#77758A]">
+                          Normalized text (raw OCR preserved separately)
+                        </div>
+                        <div className="text-[#202033] dark:text-slate-200 leading-relaxed">
+                          {draft.domain_analysis.normalized_text}
+                        </div>
+                      </div>
+                    )}
+                  {draft.domain_analysis.proposed_corrections.length > 0 && (
+                    <div className="space-y-1">
+                      <div className="text-[10px] font-semibold text-[#77758A]">
+                        Proposed Corrections / Visual Checks ({draft.domain_analysis.proposed_corrections.length})
+                      </div>
+                      {draft.domain_analysis.proposed_corrections.slice(0, 6).map((c, idx) => (
+                        <div
+                          key={idx}
+                          className="flex flex-wrap items-center gap-1.5 rounded bg-white/80 dark:bg-slate-950/60 px-2 py-1 border border-[#ECE8F8] dark:border-slate-800"
+                        >
+                          <span className="font-mono text-rose-700 dark:text-rose-300">&ldquo;{c.raw}&rdquo;</span>
+                          <span className="text-[#77758A]">→</span>
+                          <span className="font-mono text-emerald-700 dark:text-emerald-300">&ldquo;{c.proposed}&rdquo;</span>
+                          <span className="text-[10px] text-[#77758A]">({c.status === 'applied_safe' ? 'safe' : 'verify'})</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {draft.domain_analysis.clarification_prompts.length > 0 && (
+                    <ul className="list-disc pl-4 space-y-0.5 text-amber-800 dark:text-amber-200">
+                      {draft.domain_analysis.clarification_prompts.map((p, idx) => (
+                        <li key={idx}>{p}</li>
+                      ))}
+                    </ul>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+
           {/* Dimensions */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
