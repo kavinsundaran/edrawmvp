@@ -6,6 +6,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { DeleteAccountPage } from './components/legal/DeleteAccountPage';
 import { PrivacyPolicyPage } from './components/legal/PrivacyPolicyPage';
+import { TermsOfServicePage } from './components/legal/TermsOfServicePage';
 import { AppRoute } from './types/modules';
 import { AppHeader } from './components/navigation/AppHeader';
 import { AppSidebar, SidebarSectionId } from './components/navigation/AppSidebar';
@@ -696,6 +697,9 @@ export default function App() {
 
   if (window.location.pathname.replace(/\/+$/, '').toLowerCase() === '/delete-account') {
     return <DeleteAccountPage />;
+  }
+  if (window.location.pathname.replace(/\/+$/, '').toLowerCase() === '/terms-of-service') {
+    return <TermsOfServicePage />;
   }
 
   return (
