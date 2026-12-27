@@ -721,6 +721,74 @@ app.post('/api/delete-account', async (req, res) => {
   }
 });
 
+/**
+ * POST /api/tts
+ * Converts text into natural spoken audio using Gemini TTS.
+ */
+app.post('/api/tts', async (req, res) => {
+  try {
+    const { text, voice = 'Puck' } = req.body;
+
+    if (!text || typeof text !== 'string' || !text.trim()) {
+      return res.status(400).json({
+        success: false,
+        error: 'Please provide valid text to synthesize into speech.',
+      });
+    }
+
+    if (!ai) {
+      return res.status(503).json({
+        success: false,
+        error: 'Gemini TTS API is not configured on the server.',
+      });
+    }
+
+    const promptText = `Please read the following engineering and mathematics explanation clearly, patiently, and in a knowledgeable academic professor tone:\n\n${text.trim()}`;
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-3.8-flash-lite-tts',
+      contents: promptText,
+      config: {
+        responseModalities: ['AUDIO'],
+        speechConfig: {
+          voiceConfig: {
+            prebuiltVoiceConfig: {
+              voiceName:
+                voice === 'Fenrir' ? 'Fenrir' :
+                voice === 'Aoede' ? 'Aoede' : 'Puck',
+            },
+          },
+        },
+      },
+    });
+
+    const candidate = response.candidates?.[0];
+    const audioPart = candidate?.content?.parts?.find(
+      (p: any) =>
+        p.inlineData && p.inlineData.mimeType?.startsWith('audio/')
+    );
+
+    if (!audioPart?.inlineData?.data) {
+      return res.status(502).json({
+        success: false,
+        error: 'Gemini TTS did not return audio data.',
+      });
+    }
+
+    return res.json({
+      success: true,
+      audioBase64: audioPart.inlineData.data,
+      mimeType: audioPart.inlineData.mimeType || 'audio/mp3',
+    });
+  } catch (err: any) {
+    console.error('Error in /api/tts:', err);
+    return res.status(500).json({
+      success: false,
+      error: err?.message || 'Failed to generate speech audio.',
+    });
+  }
+});
+
 
 /**
  * POST /api/scan-question
