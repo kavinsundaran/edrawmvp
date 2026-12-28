@@ -14,6 +14,7 @@ import {
   Table2,
   HelpCircle,
 } from 'lucide-react';
+import { StepByStepNarrationPlayer } from '../../components/tts/StepByStepNarrationPlayer';
 
 export const PlaneExtractedParametersCard: React.FC<{ computed: ComputedPlane }> = ({
   computed,
@@ -146,6 +147,16 @@ export const PlaneConstructionStepsCard: React.FC<{ computed: ComputedPlane }> =
           </div>
         ))}
       </div>
+
+      {/* Step-by-Step Audio Narration Player */}
+      <StepByStepNarrationPlayer
+        title="Step-by-Step Audio Guidance"
+        steps={computed.steps.map((st) => ({
+          stepNumber: st.stepNumber,
+          title: st.title,
+          text: `Step ${st.stepNumber}: ${st.title}. ${st.whatIsConstructed}. ${st.whyNecessary}. Principle: ${st.geometricPrinciple}.`,
+        }))}
+      />
     </div>
   );
 };

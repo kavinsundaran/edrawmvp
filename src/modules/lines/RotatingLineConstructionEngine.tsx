@@ -39,6 +39,8 @@ export interface RotatingLineEngineProps {
   vpColor?: string;
   isDark?: boolean;
   onApplyLineInput?: (updated: any) => void;
+  activeStep?: number;
+  onActiveStepChange?: (step: number) => void;
 }
 
 export const RotatingLineConstructionEngine: React.FC<RotatingLineEngineProps> = ({
@@ -46,9 +48,27 @@ export const RotatingLineConstructionEngine: React.FC<RotatingLineEngineProps> =
   hpColor = '#2563eb',
   vpColor = '#dc2626',
   isDark = true,
+  activeStep: activeStepProp,
+  onActiveStepChange,
 }) => {
   // Construction step (1 to 8 or 9 depending on method)
-  const [activeStep, setActiveStep] = useState<RotatingStepNumber>(1);
+  const [activeStep, setActiveStep] = useState<RotatingStepNumber>((activeStepProp as RotatingStepNumber) || 1);
+
+  useEffect(() => {
+    if (activeStepProp && activeStepProp >= 1 && activeStepProp <= 9) {
+      setActiveStep(activeStepProp as RotatingStepNumber);
+    }
+  }, [activeStepProp]);
+
+  const updateActiveStep = (s: RotatingStepNumber | ((prev: RotatingStepNumber) => RotatingStepNumber)) => {
+    setActiveStep((prev) => {
+      const next = typeof s === 'function' ? s(prev) : s;
+      if (onActiveStepChange) {
+        onActiveStepChange(next);
+      }
+      return next;
+    });
+  };
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [isCompletedView, setIsCompletedView] = useState<boolean>(false);
   const playTimerRef = useRef<number | null>(null);
@@ -80,7 +100,7 @@ export const RotatingLineConstructionEngine: React.FC<RotatingLineEngineProps> =
 
   useEffect(() => {
     if (activeStep > totalSteps) {
-      setActiveStep(totalSteps);
+      updateActiveStep(totalSteps);
     }
   }, [activeStep, totalSteps]);
 
@@ -135,7 +155,7 @@ export const RotatingLineConstructionEngine: React.FC<RotatingLineEngineProps> =
   useEffect(() => {
     if (isPlaying) {
       playTimerRef.current = window.setTimeout(() => {
-        setActiveStep((prev) => {
+        updateActiveStep((prev) => {
           if (prev >= totalSteps) {
             setIsPlaying(false);
             return totalSteps;
@@ -158,7 +178,7 @@ export const RotatingLineConstructionEngine: React.FC<RotatingLineEngineProps> =
     if (isPlaying) {
       setIsPlaying(false);
     } else {
-      if (activeStep >= totalSteps) setActiveStep(1);
+      if (activeStep >= totalSteps) updateActiveStep(1);
       setIsCompletedView(false);
       setIsPlaying(true);
     }
@@ -167,25 +187,25 @@ export const RotatingLineConstructionEngine: React.FC<RotatingLineEngineProps> =
   const handleStepChange = (step: RotatingStepNumber) => {
     setIsPlaying(false);
     setIsCompletedView(false);
-    setActiveStep(step);
+    updateActiveStep(step);
   };
 
   const handlePrev = () => {
     setIsPlaying(false);
     setIsCompletedView(false);
-    setActiveStep((prev) => (Math.max(1, prev - 1) as RotatingStepNumber));
+    updateActiveStep((prev) => (Math.max(1, prev - 1) as RotatingStepNumber));
   };
 
   const handleNext = () => {
     setIsPlaying(false);
     setIsCompletedView(false);
-    setActiveStep((prev) => (Math.min(totalSteps, prev + 1) as RotatingStepNumber));
+    updateActiveStep((prev) => (Math.min(totalSteps, prev + 1) as RotatingStepNumber));
   };
 
   const handleReset = () => {
     setIsPlaying(false);
     setIsCompletedView(false);
-    setActiveStep(1);
+    updateActiveStep(1);
     setZoom(1.0);
     setPan({ x: 0, y: 0 });
   };
@@ -1499,7 +1519,7 @@ export const RotatingLineConstructionEngine: React.FC<RotatingLineEngineProps> =
 
         {/* SVG Drawing Canvas */}
         <div
-          className="relative w-full h-[480px] sm:h-[520px] bg-[#070d1e] overflow-hidden cursor-grab active:cursor-grabbing"
+          className="relative w-full h-[560px] sm:h-[640px] bg-[#070d1e] overflow-hidden cursor-grab active:cursor-grabbing"
           onMouseDown={handleMouseDown}
           onMouseMove={handleMouseMove}
           onMouseUp={handleMouseUp}
@@ -3918,52 +3938,6 @@ export const RotatingLineConstructionEngine: React.FC<RotatingLineEngineProps> =
             >
               Fit
             </button>
-          </div>
-        </div>
-
-        {/* Bottom Educational Explanation Panel */}
-        <div className="p-4 bg-slate-900 border-t border-slate-800 flex flex-col gap-3">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded bg-blue-950 text-blue-300 font-mono text-xs font-bold border border-blue-800">
-                  Step {currentStepData.num} of {totalSteps}
-                </span>
-                <h3 className="text-sm sm:text-base font-bold text-white">
-                  {currentStepData.title}
-                </h3>
-              </div>
-              <p className="text-xs text-slate-400 mt-1">{currentStepData.sub}</p>
-            </div>
-
-            {/* Previous and Next Navigation */}
-            <div className="flex items-center gap-2">
-              <button
-                onClick={handlePrev}
-                disabled={currentStep === 1}
-                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 text-xs font-semibold flex items-center gap-1 cursor-pointer transition border border-slate-700"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-                <span>Prev</span>
-              </button>
-              <button
-                onClick={handleNext}
-                disabled={currentStep === totalSteps}
-                className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-xs font-semibold flex items-center gap-1 cursor-pointer transition shadow-xs"
-              >
-                <span>Next</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-
-          <p className="text-xs sm:text-sm text-slate-300 leading-relaxed bg-slate-950/60 p-3 rounded-xl border border-slate-800">
-            {currentStepData.description}
-          </p>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono bg-blue-950/30 border border-blue-900/40 px-3 py-2 rounded-lg text-blue-200">
-            <span className="font-semibold">{currentStepData.mathNote}</span>
-            <span className="text-slate-400 text-[11px]">Adheres to BIS SP 46:2003 &amp; ISO 128 standard</span>
           </div>
         </div>
       </div>

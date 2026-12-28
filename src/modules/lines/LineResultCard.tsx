@@ -14,6 +14,7 @@ import {
   Check,
   Info,
 } from 'lucide-react';
+import { StepByStepNarrationPlayer } from '../../components/tts/StepByStepNarrationPlayer';
 
 interface LineResultCardProps {
   line: ComputedLine;
@@ -126,6 +127,33 @@ export const LineQuadrantCard: React.FC<LineResultCardProps> = ({
           <Info className="w-4 h-4 text-[#7138E8] dark:text-purple-300 shrink-0 mt-0.5" />
           <span>{line.orientationDesc}</span>
         </div>
+
+        {/* Step-by-Step Audio Narration Player */}
+        <StepByStepNarrationPlayer
+          title="Step-by-Step Audio Guidance"
+          steps={[
+            {
+              stepNumber: 1,
+              title: 'Orientation & End Points',
+              text: `${line.orientationTitle}. ${line.orientationDesc}.`,
+            },
+            {
+              stepNumber: 2,
+              title: 'End Point A Coordinates',
+              text: `End point ${line.nameA} is located at ${Math.abs(line.zA)} millimeters ${line.zA >= 0 ? 'above' : 'below'} the horizontal plane, and ${Math.abs(line.yA)} millimeters ${line.yA >= 0 ? 'in front of' : 'behind'} the vertical plane.`,
+            },
+            {
+              stepNumber: 3,
+              title: 'End Point B Coordinates',
+              text: `End point ${line.nameB} is located at ${Math.abs(line.zB)} millimeters ${line.zB >= 0 ? 'above' : 'below'} the horizontal plane, and ${Math.abs(line.yB)} millimeters ${line.yB >= 0 ? 'in front of' : 'behind'} the vertical plane.`,
+            },
+            {
+              stepNumber: 4,
+              title: 'True Length & Inclinations',
+              text: `The true length is ${line.trueLength.toFixed(1)} millimeters, with true inclination to HP theta of ${line.thetaDeg.toFixed(1)} degrees, and true inclination to VP phi of ${line.phiDeg.toFixed(1)} degrees.`,
+            },
+          ]}
+        />
 
         {/* End Points Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

@@ -29,6 +29,7 @@ export type SidebarSectionId =
   | 'points'
   | 'lines'
   | 'planes'
+  | 'practice-problems'
   | 'batch-ocr'
   | 'roadmap'
   | 'progress'
@@ -92,6 +93,13 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       badge: 'New V3',
       icon: <Square className="w-[18px] h-[18px] shrink-0" />,
       route: '/projection-of-planes',
+    },
+    {
+      id: 'practice-problems',
+      label: 'Practice Problems',
+      badge: 'Curriculum',
+      icon: <BookOpen className="w-[18px] h-[18px] shrink-0" />,
+      route: '/practice-problems',
     },
     {
       id: 'batch-ocr',

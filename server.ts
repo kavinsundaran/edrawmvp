@@ -102,6 +102,82 @@ const ai =
     : null;
 
 /**
+ * POST /api/tts
+ * Converts text into natural spoken audio using Gemini TTS model (gemini-3.8-flash-lite-tts).
+ */
+app.post('/api/tts', async (req, res) => {
+  try {
+    const { text, voice = 'Puck', speakingRate = 1.0 } = req.body;
+
+    if (!text || typeof text !== 'string' || !text.trim()) {
+      return res.status(400).json({
+        success: false,
+        error: 'Please provide valid text to synthesize into speech.',
+      });
+    }
+
+    if (!ai) {
+      return res.status(503).json({
+        success: false,
+        error: 'Gemini TTS API is not configured on the server (GEMINI_API_KEY missing).',
+      });
+    }
+
+    let toneInstruction = 'Please read the following engineering and mathematics explanation clearly, patiently, and in a knowledgeable academic professor tone with a standard American English accent:';
+    if (voice === 'Aoede') {
+      toneInstruction = 'Please read the following engineering and mathematics explanation clearly with a calm, articulate British English academic accent:';
+    } else if (voice === 'Fenrir') {
+      toneInstruction = 'Please read the following engineering and mathematics explanation clearly with a warm, natural Indian English academic professor pronunciation and comfortable educational pacing:';
+    }
+    const promptText = `${toneInstruction}\n\n${text.trim()}`;
+
+    // Call Gemini TTS model (gemini-3.8-flash-lite-tts) with audio output modality
+    const response = await ai.models.generateContent({
+      model: 'gemini-3.8-flash-lite-tts',
+      contents: promptText,
+      config: {
+        responseModalities: ['AUDIO'],
+        speechConfig: {
+          voiceConfig: {
+            prebuiltVoiceConfig: {
+              voiceName: voice === 'Fenrir' ? 'Fenrir' : voice === 'Aoede' ? 'Aoede' : 'Puck',
+            },
+          },
+        },
+      },
+    });
+
+    // Extract inline audio data from candidate parts
+    const candidate = response.candidates?.[0];
+    const audioPart = candidate?.content?.parts?.find(
+      (p: any) => p.inlineData && p.inlineData.mimeType?.startsWith('audio/')
+    );
+
+    if (!audioPart || !audioPart.inlineData?.data) {
+      return res.status(502).json({
+        success: false,
+        error: 'Gemini TTS did not return audio data for this text.',
+      });
+    }
+
+    const mimeType = audioPart.inlineData.mimeType || 'audio/mp3';
+    const base64Audio = audioPart.inlineData.data;
+
+    return res.json({
+      success: true,
+      audioBase64: base64Audio,
+      mimeType,
+    });
+  } catch (err: any) {
+    console.error('Error in /api/tts:', err);
+    return res.status(500).json({
+      success: false,
+      error: err?.message || 'Failed to generate speech audio.',
+    });
+  }
+});
+
+/**
  * Standard Engineering Graphics Output Schema
  */
 export interface ExtractedQuestionSchema {

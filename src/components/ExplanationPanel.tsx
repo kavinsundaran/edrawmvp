@@ -15,6 +15,7 @@ import {
   Eye,
   RotateCw,
 } from 'lucide-react';
+import { StepByStepNarrationPlayer } from './tts/StepByStepNarrationPlayer';
 
 interface ExplanationPanelProps {
   point: ComputedPoint | null;
@@ -161,6 +162,33 @@ export const ExplanationPanel: React.FC<ExplanationPanelProps> = ({
               <Info className="w-4 h-4 text-[#7138E8] dark:text-purple-300 shrink-0 mt-0.5" />
               <p>{point.explanation}</p>
             </div>
+
+            {/* Step-by-Step Audio Narration Player */}
+            <StepByStepNarrationPlayer
+              title="Step-by-Step Audio Guidance"
+              steps={[
+                {
+                  stepNumber: 1,
+                  title: 'Locate in 3D Space',
+                  text: `Locate point ${point.name} at coordinates x = ${point.x}, y = ${point.y}, z = ${point.z} relative to the horizontal and vertical planes.`,
+                },
+                {
+                  stepNumber: 2,
+                  title: 'Project Top View (HP)',
+                  text: `Project perpendicularly onto the horizontal plane to obtain top view ${point.topViewLabel}, located ${point.distHp} millimeters ${point.hpRelation.toLowerCase()} the reference line.`,
+                },
+                {
+                  stepNumber: 3,
+                  title: 'Project Front View (VP)',
+                  text: `Project perpendicularly onto the vertical plane to obtain front view ${point.frontViewLabel}, located ${point.distVp} millimeters ${point.vpRelation.toLowerCase().replace('_', ' ')} the reference line.`,
+                },
+                {
+                  stepNumber: 4,
+                  title: 'Align Projectors',
+                  text: `Align front view ${point.frontViewLabel} and top view ${point.topViewLabel} on a single vertical projector perpendicular to the X Y reference line.`,
+                },
+              ]}
+            />
           </div>
         )}
         {/* ============================================================== */}

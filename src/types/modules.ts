@@ -11,6 +11,7 @@ export type AppRoute =
   | '/projection-of-points'
   | '/projection-of-lines'
   | '/projection-of-planes'
+  | '/practice-problems'
   | '/batch-ocr'
   | '/feedback-community'
   | '/admin';

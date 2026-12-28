@@ -1,4 +1,4 @@
-﻿/**
+/**
  * @license
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -12,6 +12,7 @@ import { AppHeader } from './components/navigation/AppHeader';
 import { AppSidebar, SidebarSectionId } from './components/navigation/AppSidebar';
 import { SettingsModal } from './components/navigation/SettingsModal';
 import { DashboardView } from './components/navigation/DashboardView';
+import { PracticeProblemsView } from './components/navigation/PracticeProblemsView';
 import { PointsModule } from './modules/points/PointsModule';
 import { LinesModule } from './modules/lines/LinesModule';
 import { PlanesModule } from './modules/planes/PlanesModule';
@@ -61,6 +62,9 @@ export const resolveRoute = (input?: string): AppRoute => {
   }
   if (target.includes('feedback') || target.includes('community')) {
     return '/feedback-community';
+  }
+  if (target.includes('practice') || target.includes('problem')) {
+    return '/practice-problems';
   }
   if (target.includes('batch-ocr') || target.includes('batch_ocr') || target.includes('batchocr')) {
     return '/batch-ocr';
@@ -315,6 +319,8 @@ const AppShell: React.FC = () => {
     ? 'settings'
     : currentRoute === '/feedback-community'
     ? 'feedback'
+    : currentRoute === '/practice-problems'
+    ? 'practice-problems'
     : currentRoute === '/projection-of-points'
     ? 'points'
     : currentRoute === '/projection-of-lines'
@@ -580,6 +586,26 @@ const AppShell: React.FC = () => {
                       ownerUid={studentProfile.uid}
                       isEnabled={batchOcrEnabled}
                       onToggleEnabled={handleToggleBatchOcr}
+                    />
+                  ) : currentRoute === '/practice-problems' ? (
+                    <PracticeProblemsView
+                      onNavigate={navigateTo}
+                      onApplyLine={(lineInput) => {
+                        setPendingScannedLine(lineInput);
+                        handleRecordProblemSolved();
+                        navigateTo('/projection-of-lines');
+                      }}
+                      onApplyPlane={(planeInput) => {
+                        setPendingScannedPlane(planeInput);
+                        handleRecordProblemSolved();
+                        navigateTo('/projection-of-planes');
+                      }}
+                      onApplyPoint={(ptInput) => {
+                        setPendingScannedPoint(ptInput);
+                        handleRecordProblemSolved();
+                        navigateTo('/projection-of-points');
+                      }}
+                      isDark={isDark}
                     />
                   ) : currentRoute === '/projection-of-lines' ? (
                     <LinesModule
