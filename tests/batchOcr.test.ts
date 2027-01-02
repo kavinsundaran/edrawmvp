@@ -88,9 +88,9 @@ function makeRecord(index: number, overrides: Partial<BatchOcrRecord> = {}): Bat
       overall_status: 'queued',
     },
     processing: {
-      provider: 'tesseract_local',
+      provider: 'ocr_space',
       secondary_provider: null,
-      model: 'tesseract.js-eng',
+      model: 'ocr-space-engine-2',
       operating_mode: 'standard',
       attempt_count: 0,
       max_attempts: 3,
@@ -298,7 +298,7 @@ await test('deterministic parser does not invent mm when unit is missing', () =>
 await test('cross-model disagreement detection preserves both values', () => {
   const p = parseRawTextToBatchPayload('A line AB of true length 70 mm inclined at 30° to HP.');
   const s = parseRawTextToBatchPayload('A pentagonal lamina of side 40 mm resting on HP at 45° to HP.');
-  const diffs = compareExtractions('tesseract_local', p, 'gemini_interactions', s);
+  const diffs = compareExtractions('ocr_space', p, 'gemini_interactions', s);
   assert.ok(diffs.some((d) => d.field_path === 'extraction.object_type'));
   assert.ok(diffs.some((d) => d.field_path === 'extraction.dimensions'));
   assert.ok(diffs.some((d) => d.field_path === 'extraction.angles'));
@@ -332,7 +332,7 @@ await test('job queue handles partial failure, bounded retry, and preserves 1:1 
       if (rec.question_id === 'Q0002' && n === 1) {
         return {
           ok: false,
-          provider: 'tesseract_local',
+          provider: 'ocr_space',
           secondary_provider: null,
           model: 'mock',
           latency_ms: 5,
@@ -343,7 +343,7 @@ await test('job queue handles partial failure, bounded retry, and preserves 1:1 
       if (rec.question_id === 'Q0003') {
         return {
           ok: false,
-          provider: 'tesseract_local',
+          provider: 'ocr_space',
           secondary_provider: null,
           model: 'mock',
           latency_ms: 5,
@@ -353,7 +353,7 @@ await test('job queue handles partial failure, bounded retry, and preserves 1:1 
       }
       return {
         ok: true,
-        provider: 'tesseract_local',
+        provider: 'ocr_space',
         secondary_provider: null,
         model: 'mock',
         latency_ms: 12,
@@ -388,7 +388,7 @@ await test('job queue cancellation marks remaining queued items cleanly', async 
       }
       return {
         ok: true,
-        provider: 'tesseract_local',
+        provider: 'ocr_space',
         secondary_provider: null,
         model: 'mock',
         latency_ms: 5,
@@ -719,7 +719,7 @@ await test('single-question OCR parity: reuses exact ComputedLine snapshot when 
   rec.extraction = parseRawTextToBatchPayload(txt);
   rec.extraction.single_ocr_solution = {
     topic: 'LINE',
-    source: 'tesseract-ocr',
+    source: 'ocr-space',
     raw_text: txt,
     validation_status: solved.validation_status,
     computed_line: line as unknown as Record<string, any>,

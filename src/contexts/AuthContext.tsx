@@ -23,7 +23,7 @@ import {
   updateProfile,
   signOut,
 } from 'firebase/auth';
-import { auth, googleProvider } from '../firebase';
+import { auth, googleProvider, isFirestoreOfflineError } from '../firebase';
 import {
   StudentProfile,
   PendingRegistrationDetails,
@@ -73,6 +73,9 @@ interface AuthContextValue {
     studentDetails: string;
   }) => Promise<void>;
   refreshStudentProfile: () => Promise<void>;
+  connectionError: string | null;
+  isRetryingProfile: boolean;
+  retryProfileHydration: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -169,6 +172,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [needsEmailVerification, setNeedsEmailVerification] = useState<boolean>(false);
   const [newlyIssuedProfile, setNewlyIssuedProfile] = useState<StudentProfile | null>(null);
   const [redirectError, setRedirectError] = useState<string | null>(null);
+  const [connectionError, setConnectionError] = useState<string | null>(null);
+  const [isRetryingProfile, setIsRetryingProfile] = useState<boolean>(false);
 
   const pendingPasswordRef = useRef<string | null>(null);
   const pendingGoogleDetailsRef = useRef<Partial<PendingRegistrationDetails> | null>(null);
@@ -196,8 +201,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     const promise = (async () => {
+      setConnectionError(null);
       const adminPromise = resolveAdminStatus(user);
-      const existing = await fetchStudentProfile(user.uid);
+
+      let existing: StudentProfile | null = null;
+      try {
+        existing = await fetchStudentProfile(user.uid);
+      } catch (err) {
+        if (!isFirestoreOfflineError(err)) {
+          throw err;
+        }
+        // Retry once after a brief pause in case the network or long-poll channel was still warming up.
+        await new Promise((r) => setTimeout(r, 1500));
+        existing = await fetchStudentProfile(user.uid);
+      }
+
       if (existing) {
         if (pendingPasswordRef.current && user.email) {
           await syncEdidEncryptedEmail(existing.edid, user.email, pendingPasswordRef.current).catch(
@@ -206,6 +224,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           pendingPasswordRef.current = null;
         }
         await adminPromise;
+        setConnectionError(null);
         setStudentProfile(existing);
         setNeedsEmailVerification(false);
         return;
@@ -244,6 +263,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       await adminPromise;
       pendingPasswordRef.current = null;
+      setConnectionError(null);
       setStudentProfile(profile);
       setNeedsEmailVerification(false);
       if (isNewlyAssigned) {
@@ -254,6 +274,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     hydrationInFlightRef.current = { uid: user.uid, promise };
     try {
       await promise;
+    } catch (err) {
+      if (isFirestoreOfflineError(err)) {
+        setConnectionError(
+          'Could not reach Cloud Firestore to load your profile. Check your internet connection or disable strict tracking/ad blockers, then try again.'
+        );
+      }
+      throw err;
     } finally {
       if (hydrationInFlightRef.current?.promise === promise) {
         hydrationInFlightRef.current = null;
@@ -319,6 +346,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setIsAdminChecking(false);
         setNeedsEmailVerification(false);
         setNewlyIssuedProfile(null);
+        setConnectionError(null);
         setIsAuthReady(true);
         return;
       }
@@ -336,7 +364,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         await hydrateVerifiedUser(user);
       } catch (err) {
-        console.error('Error hydrating verified user:', err);
+        if (!isFirestoreOfflineError(err)) {
+          console.error('Error hydrating verified user:', err);
+        }
       } finally {
         setIsAuthReady(true);
       }
@@ -701,6 +731,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setRedirectError(null);
   }, []);
 
+  const retryProfileHydration = useCallback(async () => {
+    const current = auth.currentUser || firebaseUser;
+    if (!current || isRetryingProfile) return;
+    setIsRetryingProfile(true);
+    try {
+      await hydrateVerifiedUser(current);
+    } catch {
+      // connectionError is updated inside hydrateVerifiedUser
+    } finally {
+      setIsRetryingProfile(false);
+    }
+  }, [firebaseUser, hydrateVerifiedUser, isRetryingProfile]);
+
   return (
     <AuthContext.Provider
       value={{
@@ -725,6 +768,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         deleteStudentAccount,
         updateStudentDetails,
         refreshStudentProfile,
+        connectionError,
+        isRetryingProfile,
+        retryProfileHydration,
       }}
     >
       {children}

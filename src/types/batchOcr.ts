@@ -40,7 +40,7 @@ export type BatchReviewStatus = 'pending' | 'confirmed' | 'corrected' | 'rejecte
 
 export type BatchProviderId =
   | 'gemini_interactions'
-  | 'tesseract_local'
+  | 'ocr_space'
   | 'existing_scan_adapter'
   | 'ollama_glm_ocr';
 

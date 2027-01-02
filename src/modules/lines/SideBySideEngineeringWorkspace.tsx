@@ -5,9 +5,9 @@
 
 import React, { useState } from 'react';
 import { ComputedLine } from '../../types/lines';
-import { StepByStepNarrationPlayer, NarrationStep } from '../../components/tts/StepByStepNarrationPlayer';
+import { MasterPlaybackController, NarrationStep } from '../../components/tts/MasterPlaybackController';
 import { RotatingLineConstructionEngine } from './RotatingLineConstructionEngine';
-import { Box, Compass, Sparkles } from 'lucide-react';
+import { Compass } from 'lucide-react';
 
 interface SideBySideEngineeringWorkspaceProps {
   line: ComputedLine;
@@ -78,7 +78,7 @@ export const SideBySideEngineeringWorkspace: React.FC<SideBySideEngineeringWorks
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[480px_minmax(0,1fr)] xl:grid-cols-[540px_minmax(0,1fr)] gap-6 items-start w-full">
-      {/* LEFT COLUMN: Step-by-Step Written Guidance + Gemini TTS Audio Player */}
+      {/* LEFT COLUMN: Unified Master Playback Controller (Combining Narration & Animation Step Sequencing) */}
       <div className="flex flex-col gap-4 w-full">
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-[#E8E2F5] dark:border-slate-800 shadow-2xs space-y-2">
           <div className="flex items-center justify-between gap-2">
@@ -87,7 +87,7 @@ export const SideBySideEngineeringWorkspace: React.FC<SideBySideEngineeringWorks
                 <Compass className="w-4 h-4" />
               </div>
               <h2 className="text-sm font-bold text-[#202044] dark:text-slate-100">
-                Synchronized Step-by-Step Guidance &amp; Gemini TTS
+                Unified Master Playback Controller &amp; Gemini TTS
               </h2>
             </div>
             <span className="px-2 py-0.5 rounded-md bg-[#F1EBFF] dark:bg-purple-950 text-[#7138E8] dark:text-purple-300 font-mono font-bold text-[11px]">
@@ -95,12 +95,12 @@ export const SideBySideEngineeringWorkspace: React.FC<SideBySideEngineeringWorks
             </span>
           </div>
           <p className="text-xs text-[#77758F] dark:text-slate-400 leading-relaxed">
-            Follow the active drafting step on the left while watching the geometric construction animation on the right. Click <strong>Listen</strong> or <strong>Play All</strong> to hear Gemini TTS narrate each step with natural voice accents.
+            Press <strong>Master Play</strong> to start the centralized playback engine. Both Gemini TTS audio narration and the engineering construction animation advance in lockstep step-by-step.
           </p>
         </div>
 
-        <StepByStepNarrationPlayer
-          title="Audio Narration Guidance"
+        <MasterPlaybackController
+          title="Master Playback Controller"
           steps={steps}
           activeStepIndex={activeStepIndex}
           onStepChange={setActiveStepIndex}

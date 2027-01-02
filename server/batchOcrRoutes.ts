@@ -28,7 +28,7 @@ const ALLOWED_MIME_TYPES = new Set([
 
 const VALID_PROVIDERS = new Set<BatchProviderId>([
   'gemini_interactions',
-  'tesseract_local',
+  'ocr_space',
   'existing_scan_adapter',
   'ollama_glm_ocr',
 ]);
@@ -90,12 +90,16 @@ export function createBatchOcrRouter(port: number): express.Router {
         typeof body.questionId === 'string' && /^Q\d{4,}$/.test(body.questionId)
           ? body.questionId
           : 'Q0001';
-      const provider: BatchProviderId = VALID_PROVIDERS.has(body.provider)
-        ? body.provider
-        : 'tesseract_local';
+      const normalizedProviderInput =
+        body.provider === 'tesseract_local' ? 'ocr_space' : body.provider;
+      const provider: BatchProviderId = VALID_PROVIDERS.has(normalizedProviderInput)
+        ? normalizedProviderInput
+        : 'ocr_space';
+      const normalizedSecondaryInput =
+        body.secondaryProvider === 'tesseract_local' ? 'ocr_space' : body.secondaryProvider;
       const secondaryProvider: BatchProviderId | null =
-        body.secondaryProvider && VALID_PROVIDERS.has(body.secondaryProvider)
-          ? body.secondaryProvider
+        normalizedSecondaryInput && VALID_PROVIDERS.has(normalizedSecondaryInput)
+          ? normalizedSecondaryInput
           : null;
       const operatingMode: BatchOperatingMode = VALID_MODES.has(body.operatingMode)
         ? body.operatingMode
@@ -194,9 +198,11 @@ export function createBatchOcrRouter(port: number): express.Router {
       const imageBase64Raw = typeof body.imageBase64 === 'string' ? body.imageBase64 : '';
       const fieldHint =
         typeof body.fieldHint === 'string' ? body.fieldHint.trim().slice(0, 120) : 'cropped region';
-      const provider: BatchProviderId = VALID_PROVIDERS.has(body.provider)
-        ? body.provider
-        : 'tesseract_local';
+      const normalizedProviderInput =
+        body.provider === 'tesseract_local' ? 'ocr_space' : body.provider;
+      const provider: BatchProviderId = VALID_PROVIDERS.has(normalizedProviderInput)
+        ? normalizedProviderInput
+        : 'ocr_space';
       const questionId =
         typeof body.questionId === 'string' && /^Q\d{4,}$/.test(body.questionId)
           ? body.questionId

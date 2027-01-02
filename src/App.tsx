@@ -87,6 +87,9 @@ const AppShell: React.FC = () => {
     signOutStudent,
     deleteStudentAccount,
     updateStudentDetails,
+    connectionError,
+    isRetryingProfile,
+    retryProfileHydration,
   } = useAuth();
 
   // Auth screen toggle ('login' | 'register' | 'admin')
@@ -457,7 +460,47 @@ const AppShell: React.FC = () => {
     );
   }
 
-  // 4. Unauthenticated Student Gate -> Login or Registration Page
+  // 4. Signed-in user whose Firestore profile could not load (offline / blocked transport)
+  if (firebaseUser && !studentProfile && connectionError) {
+    return (
+      <AuthLayout isDark={isDark} onToggleTheme={() => setIsDark(!isDark)}>
+        <div className="w-full max-w-md rounded-2xl border border-amber-200 dark:border-amber-900/60 bg-white dark:bg-slate-900 p-6 shadow-sm flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
+            <h2 className="text-lg font-bold text-[#202044] dark:text-slate-100">
+              Connection Issue
+            </h2>
+            <p className="text-sm text-[#575470] dark:text-slate-300 leading-relaxed">
+              {connectionError}
+            </p>
+            {firebaseUser.email && (
+              <p className="text-xs font-mono text-[#77758F] dark:text-slate-400">
+                Signed in as {firebaseUser.email}
+              </p>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void retryProfileHydration()}
+              disabled={isRetryingProfile}
+              className="flex-1 px-4 py-2.5 rounded-xl bg-[#7138E8] hover:bg-[#5E28CC] disabled:opacity-60 text-white text-sm font-semibold transition cursor-pointer"
+            >
+              {isRetryingProfile ? 'Retrying...' : 'Retry Connection'}
+            </button>
+            <button
+              type="button"
+              onClick={() => void signOutStudent()}
+              className="px-4 py-2.5 rounded-xl border border-[#E8E2F5] dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-medium text-[#202044] dark:text-slate-200 transition cursor-pointer"
+            >
+              Sign Out
+            </button>
+          </div>
+        </div>
+      </AuthLayout>
+    );
+  }
+
+  // 5. Unauthenticated Student Gate -> Login or Registration Page
   if (!firebaseUser || !studentProfile) {
     return (
       <AuthLayout isDark={isDark} onToggleTheme={() => setIsDark(!isDark)}>

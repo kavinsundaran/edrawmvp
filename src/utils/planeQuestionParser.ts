@@ -3,13 +3,13 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import {
+import type {
   PlaneProblemInput,
   PlanePresetProblem,
   PlaneShape,
   RestingFeature,
   SecondInclinationTarget,
-} from '../types/planes';
+} from '../types/planes.ts';
 
 export type DetectedTopic = 'PLANE' | 'LINE' | 'POINT';
 

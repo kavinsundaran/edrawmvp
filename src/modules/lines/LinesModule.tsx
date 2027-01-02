@@ -7,6 +7,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { LineProblemInput } from '../../types/lines';
 import { PlaneProblemInput } from '../../types/planes';
 import { computeLineProjection } from '../../utils/linesMath';
+import type { LineSolveAppliedPayload } from '../../utils/lineSolveFromImageState';
 import { LineInputForm } from './LineInputForm';
 import { LineQuadrantCard, LineParametersCard } from './LineResultCard';
 import { LineThreeDView } from './LineThreeDView';
@@ -25,6 +26,8 @@ import {
   Compass,
   ChevronDown,
   ChevronUp,
+  AlertCircle,
+  X,
 } from 'lucide-react';
 
 interface LinesModuleProps {
@@ -77,26 +80,35 @@ export const LinesModule: React.FC<LinesModuleProps> = ({
   onApplyPlane,
 }) => {
   const [input, setInput] = useState<LineProblemInput>(initialLineInput || DEFAULT_LINE_INPUT);
+  const [solvedLineState, setSolvedLineState] = useState<LineSolveAppliedPayload | null>(null);
   const [isInputExpanded, setIsInputExpanded] = useState<boolean>(false);
   const [isScanModalOpen, setIsScanModalOpen] = useState<boolean>(false);
   const [isRegressionModalOpen, setIsRegressionModalOpen] = useState<boolean>(false);
 
   useEffect(() => {
     if (initialLineInput) {
+      setSolvedLineState(null);
       setInput(initialLineInput);
     }
   }, [initialLineInput]);
 
-  // Reactively compute all 3D coordinates, projections, lengths, angles, and traces
+  // Use exact adapter-validated ComputedLine for backend-solved uploads; otherwise compute from manual input.
   const computedLine = useMemo(() => {
-    return computeLineProjection(input);
-  }, [input]);
+    return solvedLineState ? solvedLineState.computedLine : computeLineProjection(input);
+  }, [solvedLineState, input]);
+
+  const handleManualInputChange = (nextInput: LineProblemInput) => {
+    setSolvedLineState(null);
+    setInput(nextInput);
+  };
 
   const handleReset = () => {
+    setSolvedLineState(null);
     setInput(DEFAULT_LINE_INPUT);
   };
 
   const handleSelectQuadrantB = (quadrant: any) => {
+    setSolvedLineState(null);
     setInput((prev) => ({
       ...prev,
       mode: 'APPARENT_VALUES',
@@ -167,12 +179,76 @@ export const LinesModule: React.FC<LinesModuleProps> = ({
         <div className="bg-white dark:bg-slate-900 border border-[#7138E8]/30 p-4 rounded-2xl shadow-md animate-fadeIn">
           <LineInputForm
             input={input}
-            onChange={setInput}
+            onChange={handleManualInputChange}
             onReset={handleReset}
             hpColor={hpColor}
             vpColor={vpColor}
             isDark={isDark}
           />
+        </div>
+      )}
+
+      {/* Backend Straight-Line Pipeline Status Banner (distinct from drawing readiness) */}
+      {solvedLineState && (
+        <div
+          role="status"
+          data-testid="solved-line-status-banner"
+          className={`p-3.5 rounded-2xl border flex flex-wrap items-start justify-between gap-3 text-xs ${
+            solvedLineState.viewState.isSolutionIncomplete
+              ? 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900/60 text-amber-950 dark:text-amber-200'
+              : 'bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900/60 text-emerald-950 dark:text-emerald-200'
+          }`}
+        >
+          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+            {solvedLineState.viewState.isSolutionIncomplete ? (
+              <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+            )}
+            <div className="flex flex-col gap-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-bold">{solvedLineState.viewState.headline}</span>
+                {solvedLineState.viewState.pipelineStatus && (
+                  <span className="px-1.5 py-0.5 rounded bg-white/70 dark:bg-slate-900/60 font-mono text-[10px]">
+                    pipeline: {solvedLineState.viewState.pipelineStatus}
+                  </span>
+                )}
+                {solvedLineState.viewState.solverStatus && (
+                  <span className="px-1.5 py-0.5 rounded bg-white/70 dark:bg-slate-900/60 font-mono text-[10px]">
+                    solver: {solvedLineState.viewState.solverStatus}
+                  </span>
+                )}
+                <span className="px-1.5 py-0.5 rounded bg-white/70 dark:bg-slate-900/60 font-mono text-[10px]">
+                  drawing_ready: {solvedLineState.viewState.drawingReady ? 'true' : 'false'}
+                </span>
+              </div>
+              <p className="text-[11px] leading-relaxed">{solvedLineState.viewState.summary}</p>
+              {solvedLineState.viewState.warnings.length > 0 && (
+                <p className="text-[11px] opacity-90">
+                  Warnings: {solvedLineState.viewState.warnings.join(' · ')}
+                </p>
+              )}
+              {solvedLineState.viewState.unresolvedRequestedOutputs.length > 0 && (
+                <p className="text-[11px] font-mono opacity-90">
+                  Unresolved outputs: {solvedLineState.viewState.unresolvedRequestedOutputs.join(', ')}
+                </p>
+              )}
+              {solvedLineState.viewState.missingSupportedParameters.length > 0 && (
+                <p className="text-[11px] font-mono opacity-90">
+                  Missing parameters: {solvedLineState.viewState.missingSupportedParameters.join(', ')}
+                </p>
+              )}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSolvedLineState(null)}
+            className="shrink-0 p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer"
+            title="Dismiss solver banner and switch to manual input"
+            aria-label="Dismiss solver banner"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 
@@ -272,7 +348,12 @@ export const LinesModule: React.FC<LinesModuleProps> = ({
         isDark={isDark}
         onApplyPoint={() => {}}
         onApplyLine={(scannedLine) => {
+          setSolvedLineState(null);
           setInput(scannedLine);
+        }}
+        onApplySolvedLine={(payload) => {
+          setSolvedLineState(payload);
+          setInput(payload.computedLine.input);
         }}
         onApplyPlane={onApplyPlane}
       />
@@ -282,6 +363,7 @@ export const LinesModule: React.FC<LinesModuleProps> = ({
         isOpen={isRegressionModalOpen}
         onClose={() => setIsRegressionModalOpen(false)}
         onApplyLine={(scannedLine) => {
+          setSolvedLineState(null);
           setInput(scannedLine);
         }}
         isDark={isDark}

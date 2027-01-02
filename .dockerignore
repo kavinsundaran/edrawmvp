@@ -1,0 +1,14 @@
+node_modules
+dist
+.env
+.env.*
+!.env.example
+.git
+.aistudio
+tests
+coverage
+*.log
+python/__pycache__
+python/line_pipeline/__pycache__
+__pycache__
+*.pyc

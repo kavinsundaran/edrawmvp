@@ -1354,20 +1354,6 @@ export const RotatingLineConstructionEngine: React.FC<RotatingLineEngineProps> =
               <span>{isCompletedView ? 'Exit Full View' : 'Final Drawing'}</span>
             </button>
 
-            {/* Play/Pause */}
-            <button
-              onClick={handleTogglePlay}
-              className={`px-3 py-1.5 rounded-lg font-semibold transition cursor-pointer flex items-center gap-1.5 ${
-                isPlaying
-                  ? 'bg-amber-600 text-white animate-pulse'
-                  : 'bg-blue-600 hover:bg-blue-700 text-white'
-              }`}
-              title={isPlaying ? 'Pause Construction' : 'Play Step-by-Step Construction'}
-            >
-              {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-              <span>{isPlaying ? 'Pause' : 'Play'}</span>
-            </button>
-
             {/* Reset */}
             <button
               onClick={handleReset}

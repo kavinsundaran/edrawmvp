@@ -5,7 +5,15 @@
 
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
+import {
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  doc,
+  getDocFromServer,
+  type Firestore,
+} from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
 const envAuthDomain =
@@ -19,12 +27,49 @@ const app = initializeApp({
   authDomain: envAuthDomain || firebaseConfig.authDomain,
 });
 
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+function createFirestoreInstance(): Firestore {
+  const databaseId = firebaseConfig.firestoreDatabaseId;
+  try {
+    // Force long-polling to avoid 10s WebChannel stalls behind proxies,
+    // tracking blockers, or sandboxed preview iframes, and enable IndexedDB
+    // cache so previously loaded documents stay readable during brief drops.
+    return initializeFirestore(
+      app,
+      {
+        experimentalForceLongPolling: true,
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
+      },
+      databaseId
+    );
+  } catch {
+    return getFirestore(app, databaseId);
+  }
+}
+
+export const db = createFirestoreInstance();
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({
   prompt: 'select_account',
 });
+
+export function isFirestoreOfflineError(error: unknown): boolean {
+  const message =
+    error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+  const code =
+    error && typeof error === 'object' && 'code' in error
+      ? String((error as { code?: unknown }).code || '')
+      : '';
+  const combined = `${code} ${message}`.toLowerCase();
+  return (
+    combined.includes('the client is offline') ||
+    combined.includes('could not reach cloud firestore backend') ||
+    combined.includes('unavailable') ||
+    combined.includes('failed-precondition')
+  );
+}
 
 export enum OperationType {
   CREATE = 'create',
@@ -83,9 +128,12 @@ async function testConnection() {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+      console.warn(
+        'Cloud Firestore could not be reached. Check your network connection, tracking/ad blockers, or Firebase configuration.'
+      );
     }
   }
 }
 
 void testConnection();
+

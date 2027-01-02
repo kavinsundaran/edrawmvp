@@ -45,7 +45,7 @@ const RETRYABLE_ERROR_CODES = new Set([
   'NETWORK_ERROR',
   'PROVIDER_ERROR',
   'INTERNAL_ERROR',
-  'TESSERACT_ERROR',
+  'OCR_SPACE_ERROR',
 ]);
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {

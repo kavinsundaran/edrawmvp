@@ -27,7 +27,7 @@ import {
 } from '../src/utils/batchOcr/schemaValidator.ts';
 import { normalizeMasterOcrText } from '../src/utils/straightLineMasterSolver.ts';
 import { isPlaneQuestionText } from '../src/utils/planeQuestionParser.ts';
-import { runOptimizedTesseract } from './tesseractOptimizer.ts';
+import { isOcrSpaceConfigured, OcrSpaceError, runOcrSpaceOcr } from './ocrSpaceClient.ts';
 import { interpretStraightLineDomain } from '../src/utils/batchOcr/straightLineDomainKnowledge.ts';
 
 export interface ProviderExtractInput {
@@ -781,63 +781,48 @@ class GeminiInteractionsAdapter implements BatchOcrProviderAdapter {
   }
 }
 
-class TesseractLocalAdapter implements BatchOcrProviderAdapter {
-  readonly id: BatchProviderId = 'tesseract_local';
+class OcrSpaceAdapter implements BatchOcrProviderAdapter {
+  readonly id: BatchProviderId = 'ocr_space';
 
   getCapabilities(): ProviderCapabilityMatrix {
-    const trainedDataExists = fs.existsSync(path.resolve(process.cwd(), 'eng.traineddata'));
+    const configured = isOcrSpaceConfigured();
     return {
       id: this.id,
-      label: 'Local Tesseract OCR (Offline)',
-      description: 'Isolated local tesseract.js OCR with deterministic engineering-drawing field parsing.',
-      configured: true,
-      status_reason: trainedDataExists
-        ? 'Ready locally using bundled eng.traineddata.'
-        : 'Ready locally (language model will load on demand).',
-      default_model: 'tesseract.js-eng',
-      supported_models: ['tesseract.js-eng'],
+      label: 'OCR.space API (Cloud OCR)',
+      description: 'OCR.space Engine 2 text extraction with deterministic engineering-drawing field parsing.',
+      configured,
+      status_reason: configured
+        ? 'Ready using server-side OCR_SPACE_API_KEY.'
+        : 'OCR_SPACE_API_KEY is not configured in server secrets.',
+      default_model: 'ocr-space-engine-2',
+      supported_models: ['ocr-space-engine-2', 'ocr-space-engine-1'],
       capabilities: {
         structuredJson: false,
         multiImageSingleRequest: false,
-        confidenceScores: true,
+        confidenceScores: false,
         concurrentInference: true,
         batchApi: false,
         fineTuning: false,
-        boundingBoxes: true,
+        boundingBoxes: false,
       },
     };
   }
 
   async extract(input: ProviderExtractInput): Promise<ProviderExtractResult> {
     const start = Date.now();
+    const engine = input.model === 'ocr-space-engine-1' ? '1' : '2';
+    const modelLabel = `ocr-space-engine-${engine}`;
     try {
-      const timeoutMs = Math.min(Math.max(input.timeoutMs || 45000, 5000), 90000);
-      const buffer = Buffer.from(input.base64Data, 'base64');
-
-      const layoutHint = input.cropHint ? 'single_block' : 'auto';
-      const ocr = await withTimeout(
-        runOptimizedTesseract(buffer, {
-          layoutHint,
-          signal: input.signal,
-        }),
+      const timeoutMs = Math.min(Math.max(input.timeoutMs || 30000, 5000), 90000);
+      const ocr = await runOcrSpaceOcr(input.base64Data, {
+        mimeType: input.mimeType,
         timeoutMs,
-        input.signal
-      );
+        signal: input.signal,
+        ocrEngine: engine,
+      });
 
-      const extraction = parseRawTextToBatchPayload(ocr.rawText);
-      extraction.ocr_diagnostics = {
-        engine_version: ocr.engineVersion,
-        optimizer_enabled: ocr.optimizerEnabled,
-        psm_used: ocr.psmUsed,
-        psm_label: ocr.psmLabel,
-        oem_used: ocr.oemUsed,
-        dpi_used: ocr.dpiUsed,
-        confidence: ocr.confidence,
-        word_count: ocr.words.length,
-        candidates: ocr.candidates,
-      };
-
-      const domain = interpretStraightLineDomain(ocr.rawText);
+      const extraction = parseRawTextToBatchPayload(ocr.text);
+      const domain = interpretStraightLineDomain(ocr.text);
       extraction.domain_analysis = {
         topic_detected: domain.topic_detected,
         status: domain.status,
@@ -855,19 +840,24 @@ class TesseractLocalAdapter implements BatchOcrProviderAdapter {
       return {
         ok: true,
         provider: this.id,
-        model: ocr.optimizerEnabled ? `tesseract.js-eng-opt-psm${ocr.psmUsed}` : 'tesseract.js-eng',
+        model: ocr.engine,
         latency_ms: Date.now() - start,
         extraction,
       };
     } catch (err: any) {
       const msg = err?.message || String(err);
-      const isTimeout = /timeout|aborted/i.test(msg);
+      const errorCode =
+        err instanceof OcrSpaceError
+          ? err.code
+          : /timeout|aborted/i.test(msg)
+          ? 'TIMEOUT'
+          : 'OCR_SPACE_ERROR';
       return {
         ok: false,
         provider: this.id,
-        model: 'tesseract.js-eng',
+        model: modelLabel,
         latency_ms: Date.now() - start,
-        error_code: isTimeout ? 'TIMEOUT' : 'TESSERACT_ERROR',
+        error_code: errorCode,
         error_message: msg.slice(0, 300),
       };
     }
@@ -1130,7 +1120,7 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number, signal?: AbortSi
 export function createProviderRegistry(port: number): Record<BatchProviderId, BatchOcrProviderAdapter> {
   return {
     gemini_interactions: new GeminiInteractionsAdapter(),
-    tesseract_local: new TesseractLocalAdapter(),
+    ocr_space: new OcrSpaceAdapter(),
     existing_scan_adapter: new ExistingScanAdapter(port),
     ollama_glm_ocr: new OllamaGlmOcrAdapter(),
   };
